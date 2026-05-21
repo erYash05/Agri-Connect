@@ -1,0 +1,123 @@
+
+Action: file_editor create /app/frontend/src/styles/Dashboard.css --file-text "/* Dashboard Page */
+.ac-dashboard {
+  min-height: 100vh;
+  background: #f7faf7;
+}
+
+/* Top bar */
+.ac-dash-bar {
+  background: #fff;
+  border-bottom: 1px solid #eef2f0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.ac-dash-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+}
+.ac-dash-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ac-bell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #f7faf7;
+  color: #4b5563;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  transition: background 0.2s ease;
+}
+.ac-bell:hover { background: #ecfdf5; color: #16a34a; }
+.ac-bell-dot {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 2px solid #fff;
+}
+
+.ac-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ac-logout {
+  font-size: 13px;
+}
+
+/* Main */
+.ac-dash-main {
+  padding: 32px 24px 80px;
+}
+
+.ac-welcome {
+  margin-bottom: 28px;
+}
+.ac-welcome h1 {
+  font-size: 30px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.6px;
+  margin-bottom: 4px;
+}
+.ac-wave {
+  display: inline-block;
+  animation: wave 2s ease-in-out infinite;
+  transform-origin: 70% 70%;
+}
+@keyframes wave {
+  0%, 100% { transform: rotate(0); }
+  20%, 60% { transform: rotate(-10deg); }
+  40%, 80% { transform: rotate(12deg); }
+}
+.ac-welcome p {
+  font-size: 15px;
+  color: #6b7280;
+}
+
+.ac-dash-section {
+  margin: 26px 0;
+}
+
+.ac-dash-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 22px;
+  margin-top: 6px;
+}
+.ac-dash-col-main, .ac-dash-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+@media (max-width: 960px) {
+  .ac-dash-grid { grid-template-columns: 1fr; }
+  .ac-welcome h1 { font-size: 24px; }
+  .ac-logout { display: none; }
+}
+"
+Observation: Create successful: /app/frontend/src/styles/Dashboard.css

@@ -1,0 +1,94 @@
+
+Action: file_editor create /app/frontend/src/components/WeatherCard/WeatherCard.css --file-text "/* Weather Card */
+.ac-weather-card {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #fff;
+  border-radius: 20px;
+  padding: 26px 28px;
+  display: grid;
+  grid-template-columns: 1.1fr 1.4fr;
+  gap: 24px;
+  align-items: center;
+  box-shadow: 0 12px 30px rgba(37, 99, 235, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+.ac-weather-card::before {
+  content: \"\";
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  top: -100px;
+  right: -60px;
+}
+
+.ac-weather-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  margin-bottom: 8px;
+}
+
+.ac-weather-temp {
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.ac-weather-cond {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+  max-width: 220px;
+}
+
+.ac-weather-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  position: relative;
+  z-index: 1;
+}
+
+.ac-weather-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 12px 14px;
+  border-radius: 12px;
+  backdrop-filter: blur(6px);
+}
+.ac-weather-stat svg {
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
+}
+.ac-ws-label {
+  display: block;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.ac-ws-value {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .ac-weather-card { grid-template-columns: 1fr; }
+  .ac-weather-stats { grid-template-columns: repeat(3, 1fr); }
+  .ac-weather-temp { font-size: 42px; }
+}
+@media (max-width: 480px) {
+  .ac-weather-stats { grid-template-columns: 1fr; }
+}
+"
+Observation: Create successful: /app/frontend/src/components/WeatherCard/WeatherCard.css

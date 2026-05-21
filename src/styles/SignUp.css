@@ -1,0 +1,213 @@
+
+Action: file_editor create /app/frontend/src/styles/SignUp.css --file-text "/* Sign Up Page */
+.ac-signup-page {
+  min-height: 100vh;
+  padding: 40px 0;
+  background:
+    radial-gradient(circle at 10% 0%, #ecfdf5 0%, transparent 50%),
+    radial-gradient(circle at 90% 100%, #fef9c3 0%, transparent 45%),
+    #f7faf7;
+}
+
+.ac-signup-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 40px;
+  align-items: flex-start;
+}
+
+.ac-signup-card {
+  background: #fff;
+  border-radius: 22px;
+  padding: 40px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+  border: 1px solid #eef2f0;
+}
+
+/* Role selector */
+.ac-role-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1a2332;
+  margin-bottom: 12px;
+  margin-top: 8px;
+}
+.ac-role-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.ac-role-card {
+  background: #f8faf9;
+  border: 2px solid #eef2f0;
+  border-radius: 14px;
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #4b5563;
+  transition: all 0.2s ease;
+}
+.ac-role-card svg {
+  font-size: 24px;
+  color: #6b7280;
+}
+.ac-role-card:hover {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+.ac-role-card.active {
+  border-color: #16a34a;
+  background: #dcfce7;
+  color: #15803d;
+}
+.ac-role-card.active svg {
+  color: #16a34a;
+}
+
+/* Terms */
+.ac-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: #4b5563;
+  margin-top: 4px;
+  cursor: pointer;
+}
+.ac-terms input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: #16a34a;
+  cursor: pointer;
+}
+.ac-terms a {
+  color: #16a34a;
+  font-weight: 600;
+}
+.ac-terms a:hover { text-decoration: underline; }
+
+.ac-btn-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.ac-btn-submit:disabled:hover {
+  background: #16a34a;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Side panel */
+.ac-signup-side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  position: sticky;
+  top: 40px;
+}
+
+.ac-benefits-card {
+  background: #fff;
+  border-radius: 22px;
+  padding: 32px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
+  border: 1px solid #eef2f0;
+}
+.ac-benefits-card h3 {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 22px;
+  letter-spacing: -0.5px;
+}
+
+.ac-benefits-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ac-benefits-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: flex-start;
+}
+.ac-benefit-check {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #dcfce7;
+  color: #16a34a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.ac-benefits-list strong {
+  display: block;
+  font-size: 15px;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+.ac-benefits-list p {
+  font-size: 13px;
+  color: #6b7280;
+  line-height: 1.55;
+}
+
+/* Banner */
+.ac-banner-card {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  height: 220px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
+}
+.ac-banner-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+.ac-banner-card:hover img { transform: scale(1.05); }
+.ac-banner-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 0%, rgba(15, 23, 42, 0.9) 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 20px 24px;
+  color: #fff;
+}
+.ac-banner-overlay strong {
+  font-size: 22px;
+  font-weight: 800;
+  margin-bottom: 4px;
+  letter-spacing: -0.4px;
+}
+.ac-banner-overlay span {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+@media (max-width: 960px) {
+  .ac-signup-grid { grid-template-columns: 1fr; }
+  .ac-signup-side { position: static; }
+}
+@media (max-width: 480px) {
+  .ac-signup-card { padding: 28px 22px; }
+  .ac-benefits-card { padding: 24px 22px; }
+  .ac-role-row { grid-template-columns: 1fr; }
+}
+"
+Observation: Create successful: /app/frontend/src/styles/SignUp.css

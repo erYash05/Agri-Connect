@@ -1,0 +1,88 @@
+
+Action: file_editor create /app/frontend/src/components/MarketTrends/MarketTrends.css --file-text "/* Market Trends */
+.ac-market-card {
+  background: #fff;
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  border: 1px solid #eef2f0;
+}
+
+.ac-market-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.ac-market-head h3 {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.ac-live-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #16a34a;
+  font-weight: 600;
+}
+.ac-live-dot .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16a34a;
+  animation: pulse 1.6s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.4); }
+}
+
+.ac-market-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ac-market-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #f1f5f3;
+}
+.ac-market-row:last-child { border-bottom: 0; }
+
+.ac-market-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.ac-market-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ac-market-price {
+  font-size: 14px;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.ac-market-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.ac-market-change.up { color: #16a34a; background: #dcfce7; }
+.ac-market-change.down { color: #dc2626; background: #fee2e2; }
+"
+Observation: Create successful: /app/frontend/src/components/MarketTrends/MarketTrends.css

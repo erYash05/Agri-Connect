@@ -1,0 +1,157 @@
+
+Action: file_editor create /app/frontend/src/components/Navbar/Navbar.css --file-text "/* Navbar styles */
+.ac-navbar {
+  background-color: #ffffff;
+  border-bottom: 1px solid #e6e9ed;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  width: 100%;
+}
+
+.ac-navbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+}
+
+/* Logo */
+.ac-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+.ac-logo:hover { transform: translateY(-1px); }
+
+.ac-logo-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 18px;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);
+}
+
+.ac-logo-text {
+  font-weight: 700;
+  font-size: 20px;
+  color: #1a2332;
+  letter-spacing: -0.3px;
+}
+
+/* Nav links */
+.ac-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.ac-nav-link {
+  font-size: 15px;
+  font-weight: 500;
+  color: #4b5563;
+  cursor: pointer;
+  position: relative;
+  padding: 6px 0;
+  transition: color 0.2s ease;
+}
+.ac-nav-link:hover { color: #16a34a; }
+.ac-nav-link::after {
+  content: \"\";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 2px;
+  background: #16a34a;
+  transition: width 0.25s ease;
+}
+.ac-nav-link:hover::after { width: 100%; }
+
+/* Buttons */
+.ac-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ac-btn {
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 10px;
+  padding: 10px 20px;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ac-btn-ghost {
+  background: transparent;
+  color: #1a2332;
+  border: 1px solid transparent;
+}
+.ac-btn-ghost:hover {
+  background: #f1f5f3;
+  color: #16a34a;
+}
+
+.ac-btn-primary {
+  background: #16a34a;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.28);
+}
+.ac-btn-primary:hover {
+  background: #15803d;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.4);
+}
+
+/* Mobile */
+.ac-mobile-toggle {
+  display: none;
+  background: transparent;
+  font-size: 22px;
+  color: #1a2332;
+  padding: 8px;
+}
+
+.ac-mobile-menu {
+  display: none;
+  flex-direction: column;
+  padding: 16px 24px 24px;
+  gap: 12px;
+  border-top: 1px solid #e6e9ed;
+  background: #fff;
+}
+
+.ac-mobile-link {
+  font-size: 16px;
+  font-weight: 500;
+  color: #1a2332;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.ac-mobile-link:hover { color: #16a34a; }
+
+.ac-mobile-btn {
+  width: 100%;
+  margin-top: 4px;
+}
+
+@media (max-width: 860px) {
+  .ac-nav-links, .ac-nav-actions { display: none; }
+  .ac-mobile-toggle { display: inline-flex; }
+  .ac-mobile-menu { display: flex; }
+}
+"
+Observation: Create successful: /app/frontend/src/components/Navbar/Navbar.css

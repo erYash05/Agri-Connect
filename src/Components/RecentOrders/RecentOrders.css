@@ -1,0 +1,73 @@
+
+Action: file_editor create /app/frontend/src/components/RecentOrders/RecentOrders.css --file-text "/* Recent Orders */
+.ac-orders-card {
+  background: #fff;
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  border: 1px solid #eef2f0;
+}
+
+.ac-orders-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.ac-orders-head h3 {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.ac-link-btn {
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #16a34a;
+  transition: opacity 0.2s;
+}
+.ac-link-btn:hover { opacity: 0.7; }
+
+.ac-orders-table-wrap {
+  overflow-x: auto;
+}
+.ac-orders-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 540px;
+}
+.ac-orders-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  padding: 10px 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  background: #f8faf9;
+}
+.ac-orders-table td {
+  padding: 14px 12px;
+  font-size: 14px;
+  color: #1a2332;
+  border-top: 1px solid #f1f5f3;
+}
+.ac-orders-table tbody tr {
+  transition: background 0.2s ease;
+}
+.ac-orders-table tbody tr:hover {
+  background: #f9fbfa;
+}
+
+.ac-status {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.ac-status.delivered { background: #dcfce7; color: #15803d; }
+.ac-status.pending { background: #fef3c7; color: #b45309; }
+.ac-status.confirmed { background: #dbeafe; color: #1d4ed8; }
+"
+Observation: Create successful: /app/frontend/src/components/RecentOrders/RecentOrders.css
