@@ -1,56 +1,52 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 
-const UserSchema = new mongoose.Schema({
-  role: { 
-    type: String, 
-    enum: ["farmer", "buyer"], 
-    required: true 
+const KycSchema = new mongoose.Schema(
+  {
+    aadhaarUrl: String,
+    panUrl: String,
+    status: { type: String, enum: ["pending", "verified", "rejected"], default: "pending" },
+    notes: String,
   },
-  name: { 
-    type: String, 
-    required: true, 
-    trim: true 
-  },
-  email: { 
-    type: String, 
-    required: true, 
-    unique: true, 
-    lowercase: true, 
-    trim: true,
-    match: [/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i, "Please use a valid email address"]
-  },
-  phone: { 
-    type: String, 
-    required: true, 
-    trim: true 
-  },
-  location: { 
-    type: String, 
-    required: true 
-  },
-  password: { 
-    type: String, 
-    required: true,
-    minlength: 8
-  }
-}, { timestamps: true });
+  { _id: false }
+);
 
-// Pre-save lifecycle hook to automatically secure passphrases with industry standard salts
-UserSchema.pre("save", async function (next) {
+const UserSchema = new mongoose.Schema(
+  {
+    role: {
+      type: String,
+      enum: ["farmer", "buyer", "serviceProvider", "admin", "warehousePartner", "financePartner"],
+      required: true,
+      index: true,
+    },
+    name: { type: String, required: true, trim: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    phone: { type: String, required: true, trim: true },
+    location: {
+      village: String,
+      district: String,
+      state: { type: String, default: "Madhya Pradesh" },
+      coordinates: { lat: Number, lng: Number },
+    },
+    language: { type: String, enum: ["en", "hi"], default: "en" },
+    password: { type: String, required: true, minlength: 8, select: false },
+    trustScore: { type: Number, default: 70, min: 0, max: 100 },
+    rating: { type: Number, default: 0, min: 0, max: 5 },
+    kyc: { type: KycSchema, default: () => ({}) },
+    refreshTokens: [{ token: String, createdAt: { type: Date, default: Date.now } }],
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+UserSchema.pre("save", async function hashPassword(next) {
   if (!this.isModified("password")) return next();
-  try {
-    const salt = await bcrypt.genSalt(12);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
-  } catch (err) {
-    next(err);
-  }
+  this.password = await bcrypt.hash(this.password, 12);
+  next();
 });
 
-// Decryption verification method instance bound directly to schema instances
-UserSchema.methods.matchPassword = async function (enteredPassword) {
-  return await bcrypt.compare(enteredPassword, this.password);
+UserSchema.methods.matchPassword = function matchPassword(enteredPassword) {
+  return bcrypt.compare(enteredPassword, this.password);
 };
 
 module.exports = mongoose.model("User", UserSchema);

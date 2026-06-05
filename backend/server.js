@@ -1,36 +1,82 @@
 const express = require("express");
-const mongoose = require("mongoose");
-const cookieParser = require("cookie-parser");
+const http = require("http");
+const path = require("path");
 const cors = require("cors");
+const cookieParser = require("cookie-parser");
+const { Server } = require("socket.io");
+const connectDB = require("./config/db");
+const env = require("./config/env");
 const authRoutes = require("./routes/authRoutes");
-require("dotenv").config();
+const marketplaceRoutes = require("./routes/marketplaceRoutes");
+const marketPriceRoutes = require("./routes/marketPriceRoutes");
+const warehouseRoutes = require("./routes/warehouseRoutes");
+const adminRoutes = require("./routes/adminRoutes");
+const profileRoutes = require("./routes/profileRoutes");
+const orderRoutes = require("./routes/orderRoutes");
+const engagementRoutes = require("./routes/engagementRoutes");
+const disputeRoutes = require("./routes/disputeRoutes");
+const serviceProviderRoutes = require("./routes/serviceProviderRoutes");
+const smartRoutes = require("./routes/smartRoutes");
+const uploadRoutes = require("./routes/uploadRoutes");
+const registerSockets = require("./sockets");
+const startMarketPriceCron = require("./jobs/marketPriceCron");
+const { helmetMiddleware, rateLimitMiddleware, xssMiddleware, mongoSanitizeMiddleware } = require("./middleware/security");
 
 const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: env.frontendUrl, credentials: true },
+});
+app.set("io", io);
 
-// Middleware Framework Configuration
-app.use(express.json());
+app.use(helmetMiddleware);
+app.use(rateLimitMiddleware);
+app.use(express.json({ limit: "10mb" }));
 app.use(cookieParser());
-app.use(cors({
-  origin: process.env.FRONTEND_URL || "http://localhost:3000",
-  credentials: true // Crucial flag layout allowing cookie headers to travel safely across cross-origin contexts
-}));
+app.use(cors({ origin: env.frontendUrl, credentials: true }));
+app.use(mongoSanitizeMiddleware);
+app.use(xssMiddleware);
 
-// Route Definitions Injection
+app.get("/health", (req, res) => res.json({ status: "ok", service: "AgriConnect API" }));
 app.use("/api/auth", authRoutes);
+app.use("/api/profile", profileRoutes);
+app.use("/api/marketplace", marketplaceRoutes);
+app.use("/api/market-prices", marketPriceRoutes);
+app.use("/api/warehouse", warehouseRoutes);
+app.use("/api/orders", orderRoutes);
+app.use("/api/engagement", engagementRoutes);
+app.use("/api/disputes", disputeRoutes);
+app.use("/api/service-providers", serviceProviderRoutes);
+app.use("/api/smart", smartRoutes);
+app.use("/api/uploads", uploadRoutes);
+app.use("/api/admin", adminRoutes);
 
-// Catch-All Error Boundary Interceptor Layer
-app.use((err, req, res, next) => {
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
-  res.status(statusCode).json({
-    message: err.message,
-    stack: process.env.NODE_ENV === "production" ? null : err.stack,
+app.use("/api", (req, res) => {
+  res.status(404).json({ message: "API route not found" });
+});
+
+if (process.env.NODE_ENV === "production") {
+  const distPath = path.resolve(__dirname, "../dist");
+  app.use(express.static(distPath));
+  app.get("*", (req, res) => res.sendFile(path.join(distPath, "index.html")));
+}
+
+app.use((err, req, res, _next) => {
+  const statusCode = err.statusCode || res.statusCode || 500;
+  res.status(statusCode === 200 ? 500 : statusCode).json({
+    message: err.message || "Server error",
+    stack: process.env.NODE_ENV === "production" ? undefined : err.stack,
   });
 });
 
-// Database Bindings and Startup Orchestration
-const PORT = process.env.PORT || 5000;
-mongoose.connect(process.env.MONGO_URI || "mongodb://localhost:20000/agriconnect")
-  .then(() => {
-    app.listen(PORT, () => console.log(`AgriConnect Secure Core operating cleanly across Port: ${PORT}`));
-  })
-  .catch((err) => console.error("Database initialization fault caught:", err));
+async function start() {
+  await connectDB();
+  registerSockets(io);
+  startMarketPriceCron(io);
+  server.listen(env.port, () => console.log(`AgriConnect API listening on ${env.port}`));
+}
+
+start().catch((error) => {
+  console.error("Startup failed:", error);
+  process.exit(1);
+});
