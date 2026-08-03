@@ -118,7 +118,8 @@ const SignUp = () => {
 
             {renderPasswordField("Confirm Password", "confirm", "signup-confirm", showConfirm, setShowConfirm, {
               required: "Confirm password required",
-              validate: v => v === passwordValue || "Passwords do not match"
+              validate: v => v === passwordValue || "Passwords do not match" 
+              
             })}
 
             <label className="ac-terms">
