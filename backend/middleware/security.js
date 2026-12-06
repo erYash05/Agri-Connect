@@ -7,7 +7,9 @@ function optionalMiddleware(name, factory, fallback = (req, res, next) => next()
   }
 }
 
-const helmetMiddleware = optionalMiddleware("helmet", (helmet) => helmet());
+const helmetMiddleware = optionalMiddleware("helmet", (helmet) =>
+  helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false })
+);
 const rateLimitMiddleware = optionalMiddleware("express-rate-limit", (rateLimit) =>
   rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false })
 );

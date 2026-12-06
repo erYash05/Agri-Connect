@@ -18,7 +18,13 @@ async function getMe(userId) {
 }
 
 async function updateMe(userId, payload) {
-  return User.findByIdAndUpdate(userId, payload, { new: true, runValidators: true }).select("-password -refreshTokens");
+  const safeUpdate = {};
+  if (typeof payload.name === "string" && payload.name.trim()) safeUpdate.name = payload.name.trim();
+  if (typeof payload.phone === "string" && payload.phone.trim()) safeUpdate.phone = payload.phone.trim();
+  if (payload.location && typeof payload.location === "object") safeUpdate.location = payload.location;
+  if (payload.language === "en" || payload.language === "hi") safeUpdate.language = payload.language;
+
+  return User.findByIdAndUpdate(userId, safeUpdate, { new: true, runValidators: true }).select("-password -refreshTokens");
 }
 
 async function upsertProfile(user, payload) {
@@ -28,13 +34,23 @@ async function upsertProfile(user, payload) {
     error.statusCode = 400;
     throw error;
   }
-  return Model.findOneAndUpdate({ user: user._id }, { ...payload, user: user._id }, { upsert: true, new: true, runValidators: true });
+  const cleanPayload = { ...payload };
+  delete cleanPayload._id;
+  delete cleanPayload.user;
+  delete cleanPayload.verificationStatus;
+  return Model.findOneAndUpdate({ user: user._id }, { ...cleanPayload, user: user._id }, { upsert: true, new: true, runValidators: true });
 }
 
 async function submitKyc(userId, payload) {
+  const safeKyc = {
+    aadhaarUrl: payload.aadhaarUrl,
+    panUrl: payload.panUrl,
+    notes: payload.notes,
+    status: "pending",
+  };
   return User.findByIdAndUpdate(
     userId,
-    { kyc: { ...payload, status: "pending" } },
+    { kyc: safeKyc },
     { new: true, runValidators: true }
   ).select("-password -refreshTokens");
 }

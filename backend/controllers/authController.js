@@ -39,10 +39,14 @@ exports.signInUser = asyncHandler(async (req, res) => {
   });
 });
 
-exports.signOutUser = (req, res) => {
+exports.signOutUser = asyncHandler(async (req, res) => {
+  const refreshToken = req.body?.refreshToken;
+  if (refreshToken) {
+    await authService.logout(req.user?._id, refreshToken).catch(() => {});
+  }
   res.cookie("jwt", "", { httpOnly: true, expires: new Date(0) });
   res.status(200).json({ message: "Session ended safely." });
-};
+});
 
 exports.refreshToken = asyncHandler(async (req, res) => {
   const { user, token } = await authService.refresh(req.body.refreshToken);

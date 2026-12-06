@@ -6,7 +6,7 @@ exports.listOrders = asyncHandler(async (req, res) => {
 });
 
 exports.getOrder = asyncHandler(async (req, res) => {
-  const order = await orderService.getOrder(req.params.orderId);
+  const order = await orderService.getOrder(req.params.orderId, req.user);
   if (!order) {
     res.status(404);
     throw new Error("Order not found");
@@ -15,9 +15,9 @@ exports.getOrder = asyncHandler(async (req, res) => {
 });
 
 exports.addTrackingEvent = asyncHandler(async (req, res) => {
-  res.json(await orderService.addTrackingEvent(req.params.orderId, req.body));
+  res.json(await orderService.addTrackingEvent(req.params.orderId, req.body, req.user));
 });
 
 exports.invoice = asyncHandler(async (req, res) => {
-  res.json(await orderService.invoice(req.params.orderId));
+  res.json(await orderService.invoice(req.params.orderId, req.user));
 });

@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 
 const OrderSchema = new mongoose.Schema(
@@ -23,7 +24,9 @@ const OrderSchema = new mongoose.Schema(
 );
 
 OrderSchema.pre("save", function assignOrderNo(next) {
-  if (!this.orderNo) this.orderNo = `AGR-${Date.now().toString(36).toUpperCase()}`;
+  if (!this.orderNo) {
+    this.orderNo = `AGR-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+  }
   next();
 });
 

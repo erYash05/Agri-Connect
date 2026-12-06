@@ -7,7 +7,7 @@ export function connectSocket(token, role) {
   if (!token) return null;
   if (socket?.connected) return socket;
 
-  socket = io(API_BASE, {
+  socket = io(API_BASE || undefined, {
     auth: { token },
     transports: ["websocket", "polling"],
     reconnection: true,

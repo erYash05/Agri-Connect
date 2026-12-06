@@ -3,15 +3,30 @@ const WarehouseReceipt = require("../models/WarehouseReceipt");
 const FinancingRequest = require("../models/FinancingRequest");
 
 exports.listReceipts = asyncHandler(async (req, res) => {
-  res.json(await WarehouseReceipt.find({}).sort({ createdAt: -1 }).limit(50).populate("farmer warehousePartner"));
+  const filter =
+    req.user.role === "farmer"
+      ? { farmer: req.user._id }
+      : req.user.role === "warehousePartner"
+        ? { warehousePartner: req.user._id }
+        : {};
+  res.json(await WarehouseReceipt.find(filter).sort({ createdAt: -1 }).limit(50).populate("farmer warehousePartner", "name email location"));
 });
 
 exports.createReceipt = asyncHandler(async (req, res) => {
+  const marketValue = Number(req.body.marketValue || 0);
   const payload = {
-    ...req.body,
+    farmer: req.body.farmer || req.user._id,
+    warehousePartner: req.user.role === "warehousePartner" ? req.user._id : req.body.warehousePartner || req.user._id,
+    commodity: req.body.commodity,
+    quantityQuintal: Number(req.body.quantityQuintal || 0),
+    grade: req.body.grade || "A",
+    storageStart: req.body.storageStart || new Date(),
+    storageEnd: req.body.storageEnd,
+    storageCharges: Number(req.body.storageCharges || 0),
+    marketValue,
     financingEligibility: {
-      eligible: req.body.marketValue >= 50000,
-      maxAmount: Math.round((req.body.marketValue || 0) * 0.7),
+      eligible: marketValue >= 50000,
+      maxAmount: Math.round(marketValue * 0.7),
       lender: "Agri Finance Partner",
       status: "eligible",
     },
@@ -25,12 +40,20 @@ exports.createFinancingRequest = asyncHandler(async (req, res) => {
     res.status(404);
     throw new Error("Warehouse receipt not found");
   }
+  if (req.user.role === "farmer" && receipt.farmer.toString() !== req.user._id.toString()) {
+    res.status(403);
+    throw new Error("Not authorized to request financing for this receipt");
+  }
   const eligibleAmount = receipt.financingEligibility?.maxAmount || Math.round((receipt.marketValue || 0) * 0.7);
+  const requestedAmount = Number(req.body.requestedAmount || 0);
   const request = await FinancingRequest.create({
-    ...req.body,
-    farmer: req.user.role === "farmer" ? req.user._id : req.body.farmer || receipt.farmer,
+    receipt: receipt._id,
+    farmer: req.user.role === "farmer" ? req.user._id : receipt.farmer,
+    financePartner: req.user.role === "financePartner" ? req.user._id : undefined,
+    requestedAmount,
     eligibleAmount,
-    status: req.body.requestedAmount <= eligibleAmount ? "approved" : "requested",
+    notes: req.body.notes,
+    status: requestedAmount > 0 && requestedAmount <= eligibleAmount ? "approved" : "requested",
   });
   await WarehouseReceipt.findByIdAndUpdate(receipt._id, { "financingEligibility.status": request.status });
   res.status(201).json(request);
@@ -38,7 +61,7 @@ exports.createFinancingRequest = asyncHandler(async (req, res) => {
 
 exports.listFinancingRequests = asyncHandler(async (req, res) => {
   const filter = req.user.role === "farmer" ? { farmer: req.user._id } : {};
-  res.json(await FinancingRequest.find(filter).sort({ createdAt: -1 }).populate("receipt farmer financePartner"));
+  res.json(await FinancingRequest.find(filter).sort({ createdAt: -1 }).populate("receipt farmer financePartner", "receiptNo commodity name email"));
 });
 
 exports.deferredSellingCalculator = asyncHandler(async (req, res) => {

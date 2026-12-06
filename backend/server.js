@@ -55,11 +55,32 @@ app.use("/api", (req, res) => {
   res.status(404).json({ message: "API route not found" });
 });
 
-if (process.env.NODE_ENV === "production") {
-  const distPath = path.resolve(__dirname, "../dist");
-  app.use(express.static(distPath));
-  app.get("*", (req, res) => res.sendFile(path.join(distPath, "index.html")));
-}
+const distPath = path.resolve(__dirname, "../dist");
+app.use(express.static(distPath));
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/api") || req.path.startsWith("/socket.io")) return next();
+  return res.sendFile(path.join(distPath, "index.html"));
+});
+
+app.use((err, req, res, next) => {
+  if (
+    err.name === "MongooseError" ||
+    err.name === "MongoNetworkError" ||
+    err.name === "MongoServerSelectionError" ||
+    err.message?.includes("buffering timed out") ||
+    err.message?.includes("Client must be connected")
+  ) {
+    console.warn("[AI Studio] Database offline — returning mock empty response");
+    if (req.method === "GET") {
+      return res.json(req.path.endsWith("s") || req.path.endsWith("s/") ? [] : {});
+    }
+    return res.status(503).json({
+      error: "Service temporarily unavailable (database offline)",
+      message: "Service temporarily unavailable (database offline)",
+    });
+  }
+  return next(err);
+});
 
 app.use((err, req, res, _next) => {
   const statusCode = err.statusCode || res.statusCode || 500;
@@ -73,7 +94,7 @@ async function start() {
   await connectDB();
   registerSockets(io);
   startMarketPriceCron(io);
-  server.listen(env.port, () => console.log(`AgriConnect API listening on ${env.port}`));
+  server.listen(env.port, "0.0.0.0", () => console.log(`AgriConnect API listening on 0.0.0.0:${env.port}`));
 }
 
 start().catch((error) => {

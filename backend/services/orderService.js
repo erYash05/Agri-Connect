@@ -2,32 +2,57 @@ const Order = require("../models/Order");
 const Escrow = require("../models/Escrow");
 const LogisticsRequest = require("../models/LogisticsRequest");
 
+function makeError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+function isOrderParticipant(order, user) {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  const uid = user._id.toString();
+  return [order.farmer, order.buyer, order.serviceProvider].some((p) => p && (p._id || p).toString() === uid);
+}
+
 function listOrders(user) {
   const filter = user.role === "admin" ? {} : { $or: [{ farmer: user._id }, { buyer: user._id }, { serviceProvider: user._id }] };
   return Order.find(filter).sort({ createdAt: -1 }).populate("cropListing farmer buyer serviceProvider");
 }
 
-function getOrder(orderId) {
-  return Order.findById(orderId).populate("cropListing farmer buyer serviceProvider bid");
+async function getOrder(orderId, user) {
+  const order = await Order.findById(orderId).populate("cropListing farmer buyer serviceProvider bid");
+  if (!order) return null;
+  if (user && !isOrderParticipant(order, user)) {
+    throw makeError("Not authorized to view this order", 403);
+  }
+  return order;
 }
 
-async function addTrackingEvent(orderId, payload) {
-  const order = await Order.findByIdAndUpdate(
-    orderId,
-    { status: payload.status, $push: { "delivery.trackingEvents": { label: payload.label, at: new Date(), location: payload.location } } },
-    { new: true, runValidators: true }
-  );
+async function addTrackingEvent(orderId, payload, user) {
+  const existing = await Order.findById(orderId);
+  if (!existing) throw makeError("Order not found", 404);
+  if (user && user.role !== "admin" && existing.serviceProvider?.toString() !== user._id.toString()) {
+    throw makeError("Not authorized to update tracking for this order", 403);
+  }
+  const update = {
+    $push: { "delivery.trackingEvents": { label: payload.label, at: new Date(), location: payload.location } },
+  };
+  if (payload.status) update.status = payload.status;
+
+  const order = await Order.findByIdAndUpdate(orderId, update, { new: true, runValidators: true });
   if (payload.logisticsRequestId) {
     await LogisticsRequest.findByIdAndUpdate(payload.logisticsRequestId, {
-      status: payload.logisticsStatus,
+      ...(payload.logisticsStatus ? { status: payload.logisticsStatus } : {}),
       $push: { updates: { message: payload.label, location: payload.location } },
     });
   }
   return order;
 }
 
-async function invoice(orderId) {
-  const order = await getOrder(orderId);
+async function invoice(orderId, user) {
+  const order = await getOrder(orderId, user);
+  if (!order) throw makeError("Order not found", 404);
   const escrow = await Escrow.findOne({ order: orderId });
   return {
     invoiceNo: escrow?.invoiceNo || `INV-${order.orderNo}`,

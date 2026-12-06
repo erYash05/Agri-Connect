@@ -15,6 +15,11 @@ async function farmerRecommendations(userId, commodity = "Soybean") {
 
 async function fraudScanListing(listingId) {
   const listing = await CropListing.findById(listingId);
+  if (!listing) {
+    const err = new Error("Crop listing not found");
+    err.statusCode = 404;
+    throw err;
+  }
   const flags = [];
   if (listing.moisturePercent > 14) flags.push({ code: "HIGH_MOISTURE", note: "Moisture exceeds safe trading band.", severity: "medium" });
   if (listing.expectedPrice > 10000) flags.push({ code: "PRICE_OUTLIER", note: "Expected price is unusually high.", severity: "high" });

@@ -3,7 +3,7 @@ const marketplaceService = require("../services/marketplaceService");
 
 class AcceptBidCommand extends BaseCommand {
   execute() {
-    return marketplaceService.acceptBid(this.context.bidId);
+    return marketplaceService.acceptBid(this.context.bidId, this.context.user);
   }
 }
 

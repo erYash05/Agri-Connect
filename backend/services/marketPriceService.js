@@ -24,12 +24,20 @@ function normalizeRecord(record) {
 }
 
 async function syncLivePrices() {
+  let records = fallbackPrices;
+  if (env.dataGovMandiUrl) {
+    try {
+      const { data } = await axios.get(env.dataGovMandiUrl, { timeout: 15000 });
+      const parsed = (data.records || []).map(normalizeRecord).filter((record) => record.commodity && record.mandi);
+      if (parsed.length) records = parsed;
+    } catch {
+      records = fallbackPrices;
+    }
+  }
   try {
-    const { data } = await axios.get(env.dataGovMandiUrl, { timeout: 15000 });
-    const records = (data.records || []).map(normalizeRecord).filter((record) => record.commodity && record.mandi);
-    return marketPriceRepository.upsertMany(records);
+    return await marketPriceRepository.upsertMany(records);
   } catch {
-    return marketPriceRepository.upsertMany(fallbackPrices);
+    return records;
   }
 }
 
@@ -37,8 +45,16 @@ async function getLatestPrices(query = {}) {
   const filter = {};
   if (query.commodity) filter.commodity = new RegExp(query.commodity, "i");
   if (query.district) filter.district = new RegExp(query.district, "i");
-  const latest = await marketPriceRepository.latest(filter);
-  return latest.length ? latest : fallbackPrices;
+  try {
+    const latest = await marketPriceRepository.latest(filter);
+    return latest.length ? latest : fallbackPrices;
+  } catch {
+    return fallbackPrices.filter((item) => {
+      if (query.commodity && !new RegExp(query.commodity, "i").test(item.commodity)) return false;
+      if (query.district && !new RegExp(query.district, "i").test(item.district)) return false;
+      return true;
+    });
+  }
 }
 
 async function recommendBestMandi(commodity = "Soybean") {

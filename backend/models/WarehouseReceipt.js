@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 
 const WarehouseReceiptSchema = new mongoose.Schema(
@@ -19,7 +20,9 @@ const WarehouseReceiptSchema = new mongoose.Schema(
 );
 
 WarehouseReceiptSchema.pre("save", function assignReceiptNo(next) {
-  if (!this.receiptNo) this.receiptNo = `WRS-${Date.now().toString(36).toUpperCase()}`;
+  if (!this.receiptNo) {
+    this.receiptNo = `WRS-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+  }
   next();
 });
 
