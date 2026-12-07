@@ -32,11 +32,23 @@ async function getOrder(orderId, user) {
 async function addTrackingEvent(orderId, payload, user) {
   const existing = await Order.findById(orderId);
   if (!existing) throw makeError("Order not found", 404);
-  if (user && user.role !== "admin" && existing.serviceProvider?.toString() !== user._id.toString()) {
-    throw makeError("Not authorized to update tracking for this order", 403);
+  if (user && user.role !== "admin") {
+    const uid = user._id.toString();
+    const isProvider = existing.serviceProvider?.toString() === uid;
+    const isBuyer = existing.buyer?.toString() === uid;
+    const isFarmer = existing.farmer?.toString() === uid;
+    if (!isProvider && !isBuyer && !isFarmer) {
+      throw makeError("Not authorized to update tracking for this order", 403);
+    }
+    if (isBuyer && payload.status && payload.status !== "delivered") {
+      throw makeError("Buyers can only confirm delivery", 403);
+    }
+    if (isFarmer && !isProvider && payload.status && payload.status !== "picked_up") {
+      throw makeError("Farmers can only mark pickup dispatched", 403);
+    }
   }
   const update = {
-    $push: { "delivery.trackingEvents": { label: payload.label, at: new Date(), location: payload.location } },
+    $push: { "delivery.trackingEvents": { label: payload.label || `Order ${payload.status || "updated"}`, at: new Date(), location: payload.location || "Platform" } },
   };
   if (payload.status) update.status = payload.status;
 

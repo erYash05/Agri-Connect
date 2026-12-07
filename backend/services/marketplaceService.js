@@ -73,10 +73,13 @@ async function createBid(buyerId, payload) {
   const crop = await CropListing.findById(payload.cropListing);
   if (!crop) throw makeError("Crop listing not found", 404);
   if (crop.status !== "active") throw makeError("Bids are only allowed on active crop listings", 400);
+  if (crop.farmer.toString() === buyerId.toString()) {
+    throw makeError("Farmers cannot place a bid on their own crop", 400);
+  }
   const pricePerQuintal = Number(payload.pricePerQuintal);
-  const quantityQuintal = Number(payload.quantityQuintal);
+  const quantityQuintal = Number(payload.quantityQuintal || crop.quantityQuintal);
   if (pricePerQuintal <= 0 || quantityQuintal <= 0) throw makeError("Invalid bid amount or quantity", 400);
-  return bidRepo.create({
+  const created = await bidRepo.create({
     cropListing: crop._id,
     farmer: crop.farmer,
     buyer: buyerId,
@@ -85,6 +88,7 @@ async function createBid(buyerId, payload) {
     message: payload.message,
     history: [{ by: buyerId, pricePerQuintal, message: payload.message }],
   });
+  return Bid.findById(created._id).populate("cropListing buyer farmer", "commodity variety name email trustScore");
 }
 
 async function listConnections(user) {
@@ -133,13 +137,50 @@ async function respondConnectionRequest(requestId, status, user) {
   return request;
 }
 
+async function counterBid(bidId, payload, user) {
+  const bid = await Bid.findById(bidId).populate("cropListing");
+  if (!bid) throw makeError("Bid not found", 404);
+  const isFarmer = bid.farmer.toString() === user._id.toString();
+  const isBuyer = bid.buyer.toString() === user._id.toString();
+  if (user.role !== "admin" && !isFarmer && !isBuyer) {
+    throw makeError("Not authorized to counter this bid", 403);
+  }
+  if (["accepted", "rejected", "expired"].includes(bid.status)) {
+    throw makeError(`Cannot counter a ${bid.status} bid`, 400);
+  }
+  const pricePerQuintal = Number(payload.pricePerQuintal);
+  if (!pricePerQuintal || pricePerQuintal <= 0) throw makeError("Valid counter price is required", 400);
+  if (payload.quantityQuintal && Number(payload.quantityQuintal) > 0) {
+    bid.quantityQuintal = Number(payload.quantityQuintal);
+  }
+  bid.pricePerQuintal = pricePerQuintal;
+  bid.message = payload.message || `Counter offer: Rs ${pricePerQuintal}/q`;
+  bid.status = isFarmer ? "countered" : "pending";
+  bid.history.push({ by: user._id, pricePerQuintal, message: bid.message });
+  await bid.save();
+  return Bid.findById(bid._id).populate("cropListing buyer farmer", "commodity variety name email trustScore");
+}
+
 async function acceptBid(bidId, user) {
   const bid = await Bid.findById(bidId).populate("cropListing");
   if (!bid || !bid.cropListing) throw makeError("Bid not found", 404);
-  if (user.role !== "admin" && bid.farmer.toString() !== user._id.toString()) {
-    throw makeError("Only the listing farmer can accept this bid", 403);
+  const isFarmer = bid.farmer.toString() === user._id.toString();
+  const isBuyer = bid.buyer.toString() === user._id.toString();
+  if (user.role !== "admin") {
+    if (bid.status === "pending" && !isFarmer) {
+      throw makeError("Only the listing farmer can accept a buyer bid", 403);
+    }
+    if (bid.status === "countered" && !isBuyer && !isFarmer) {
+      throw makeError("Only the buyer or farmer can accept this counter offer", 403);
+    }
+    if (!isFarmer && !isBuyer) {
+      throw makeError("Not authorized to accept this bid", 403);
+    }
   }
   if (bid.status === "accepted") throw makeError("Bid has already been accepted", 400);
+  if (bid.status === "rejected" || bid.status === "expired") {
+    throw makeError(`Bid is already ${bid.status}`, 400);
+  }
 
   bid.status = "accepted";
   await bid.save();
@@ -153,8 +194,28 @@ async function acceptBid(bidId, user) {
     quantityQuintal: bid.quantityQuintal,
     pricePerQuintal: bid.pricePerQuintal,
     totalAmount,
+    delivery: {
+      pickupAddress: [bid.cropListing.location?.village, bid.cropListing.location?.district].filter(Boolean).join(", ") || "Farm gate",
+      trackingEvents: [{ label: "Order created from accepted bid", at: new Date(), location: "Marketplace" }],
+    },
   });
   await CropListing.findByIdAndUpdate(bid.cropListing._id, { status: "reserved" });
+  await Notification.create([
+    {
+      user: bid.buyer,
+      type: "offer",
+      title: "Bid accepted — Order created",
+      body: `Order ${order.orderNo} created for Rs ${totalAmount.toLocaleString()}. Proceed to fund escrow.`,
+      data: { order: order._id, cropListing: bid.cropListing._id },
+    },
+    {
+      user: bid.farmer,
+      type: "offer",
+      title: "Order created",
+      body: `Order ${order.orderNo} created for Rs ${totalAmount.toLocaleString()}.`,
+      data: { order: order._id, cropListing: bid.cropListing._id },
+    },
+  ]);
   return order;
 }
 
@@ -177,8 +238,18 @@ async function fundEscrow(orderId, user) {
     { new: true, upsert: true, runValidators: true }
   );
   order.status = "escrow_funded";
+  order.delivery = order.delivery || {};
+  order.delivery.trackingEvents = order.delivery.trackingEvents || [];
+  order.delivery.trackingEvents.push({ label: "Buyer deposit held in escrow", at: new Date(), location: "Escrow Vault" });
   await order.save();
-  return escrow;
+  await Notification.create({
+    user: order.farmer,
+    type: "escrow",
+    title: "Escrow funded by buyer",
+    body: `Buyer funded Rs ${Number(order.totalAmount || 0).toLocaleString()} for order ${order.orderNo}.`,
+    data: { order: order._id },
+  });
+  return { escrow, order };
 }
 
 async function releaseEscrow(orderId, user) {
@@ -208,8 +279,25 @@ async function releaseEscrow(orderId, user) {
     { status: "released", $push: { transactions: { type: "release", amount: existingEscrow.amount, status: "success", reference: `REL-${Date.now()}` } } },
     { new: true }
   );
-  await Order.findByIdAndUpdate(orderId, { status: "completed" });
-  return escrow;
+  const updatedOrder = await Order.findByIdAndUpdate(
+    orderId,
+    {
+      status: "completed",
+      $push: { "delivery.trackingEvents": { label: "Delivery confirmed & escrow released to farmer", at: new Date(), location: "Escrow Vault" } },
+    },
+    { new: true }
+  );
+  if (order.cropListing) {
+    await CropListing.findByIdAndUpdate(order.cropListing, { status: "sold" });
+  }
+  await Notification.create({
+    user: order.farmer,
+    type: "escrow",
+    title: "Payment released!",
+    body: `Rs ${Number(existingEscrow.amount || 0).toLocaleString()} released for order ${order.orderNo}.`,
+    data: { order: order._id },
+  });
+  return { escrow, order: updatedOrder };
 }
 
 async function refundEscrow(orderId, reason = "Refund issued after mediation") {
@@ -236,14 +324,29 @@ async function assignLogistics(orderId, payload, user) {
   }
   const request = await LogisticsRequest.create({
     order: orderId,
-    provider: payload.provider,
-    pickupLocation: payload.pickupLocation,
-    dropLocation: payload.dropLocation,
-    quotedFee: payload.quotedFee,
+    provider: payload.provider || undefined,
+    serviceType: payload.serviceType || "logistics",
+    fee: Number(payload.fee || payload.quotedFee || 0),
+    route: {
+      from: payload.from || payload.pickupLocation || order.delivery?.pickupAddress || "Farm gate",
+      to: payload.to || payload.dropLocation || order.delivery?.dropAddress || "Buyer destination",
+    },
     status: "assigned",
   });
-  await Order.findByIdAndUpdate(orderId, { serviceProvider: payload.provider, status: "logistics_assigned" });
-  return request;
+  const update = {
+    status: "logistics_assigned",
+    $push: {
+      "delivery.trackingEvents": {
+        label: payload.provider ? "Logistics provider assigned" : "Dispatch / pickup scheduled",
+        at: new Date(),
+        location: request.route.from,
+      },
+    },
+  };
+  if (payload.provider) update.serviceProvider = payload.provider;
+  if (payload.dropLocation || payload.to) update["delivery.dropAddress"] = payload.dropLocation || payload.to;
+  const updatedOrder = await Order.findByIdAndUpdate(orderId, update, { new: true });
+  return { request, order: updatedOrder };
 }
 
 module.exports = {
@@ -252,6 +355,7 @@ module.exports = {
   createCrop,
   listBids,
   createBid,
+  counterBid,
   listConnections,
   sendConnectionRequest,
   respondConnectionRequest,

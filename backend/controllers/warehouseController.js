@@ -64,6 +64,25 @@ exports.listFinancingRequests = asyncHandler(async (req, res) => {
   res.json(await FinancingRequest.find(filter).sort({ createdAt: -1 }).populate("receipt farmer financePartner", "receiptNo commodity name email"));
 });
 
+exports.reviewFinancingRequest = asyncHandler(async (req, res) => {
+  const { status, notes } = req.body;
+  if (!["approved", "rejected", "disbursed"].includes(status)) {
+    res.status(400);
+    throw new Error("Invalid financing status");
+  }
+  const updated = await FinancingRequest.findByIdAndUpdate(
+    req.params.requestId,
+    { status, financePartner: req.user._id, ...(notes ? { notes } : {}) },
+    { new: true }
+  );
+  if (!updated) {
+    res.status(404);
+    throw new Error("Financing request not found");
+  }
+  await WarehouseReceipt.findByIdAndUpdate(updated.receipt, { "financingEligibility.status": status });
+  res.json(updated);
+});
+
 exports.deferredSellingCalculator = asyncHandler(async (req, res) => {
   const currentPrice = Number(req.body.currentPrice || 0);
   const expectedPrice = Number(req.body.expectedPrice || currentPrice);

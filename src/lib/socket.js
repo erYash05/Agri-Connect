@@ -1,17 +1,29 @@
 import { io } from "socket.io-client";
 import { API_BASE } from "./api";
 
-let socket;
+let socket = null;
+let activeToken = null;
 
 export function connectSocket(token, role) {
   if (!token) return null;
-  if (socket?.connected) return socket;
+  if (socket && activeToken === token) {
+    if (!socket.connected && socket.disconnected) {
+      socket.connect();
+    }
+    return socket;
+  }
 
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+  }
+
+  activeToken = token;
   socket = io(API_BASE || undefined, {
     auth: { token },
     transports: ["websocket", "polling"],
     reconnection: true,
-    reconnectionAttempts: 8,
+    reconnectionAttempts: 12,
     reconnectionDelay: 800,
   });
 
@@ -29,4 +41,5 @@ export function getSocket() {
 export function disconnectSocket() {
   if (socket) socket.disconnect();
   socket = null;
+  activeToken = null;
 }

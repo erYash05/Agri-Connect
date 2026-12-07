@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Bot,
+  Building2,
   CheckCircle2,
   ChevronRight,
+  CircleDollarSign,
   Gauge,
   Leaf,
   LockKeyhole,
   MessageCircle,
-  Phone,
+  PackageCheck,
   Route as RouteIcon,
   Search,
   Send,
@@ -18,7 +19,7 @@ import {
   UploadCloud,
   Warehouse,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ActivityPanel, FeatureCard, LiveStatus, Metric } from "../components/Common";
 import { PriceDashboard } from "../components/PriceDashboard";
 import { useAuth } from "../context/AuthContext";
@@ -33,42 +34,48 @@ import {
   getLocalOrders,
   getLocalReceipts,
   localAcceptBid,
+  localUpdateOrderStatus,
 } from "../lib/api";
 import { getSocket } from "../lib/socket";
 import { AdminDashboard } from "./AdminDashboard";
 import { PrimaryDashboard } from "./PrimaryDashboard";
 
-function RoleSocketInbox({ role }) {
-  const { session } = useAuth();
+function RoleSocketInbox({ role, onLiveEvent }) {
+  const { session, socketStatus } = useAuth();
   const [events, setEvents] = useState([]);
   const isFarmer = role === "farmer";
 
   useEffect(() => {
     const socket = getSocket();
-    if (!socket || !session?.token) return undefined;
+    if (!socket || !session?.token || session?.offlineDemo) return undefined;
     const roleEventNames = isFarmer
-      ? ["farmer:connectionRequest", "farmer:newBid"]
-      : ["buyer:connectionResponse", "buyer:counterOffer", "buyer:requestSent", "buyer:bidSent"];
+      ? ["farmer:connectionRequest", "farmer:newBid", "order:created", "order:updated"]
+      : ["buyer:connectionResponse", "buyer:counterOffer", "order:created", "order:updated"];
     const handlers = roleEventNames.map((eventName) => {
-      const handler = (payload) =>
+      const handler = (payload) => {
         setEvents((current) => [{ eventName, payload, at: new Date().toLocaleTimeString() }, ...current].slice(0, 6));
+        onLiveEvent?.();
+      };
       socket.on(eventName, handler);
       return [eventName, handler];
     });
     return () => handlers.forEach(([eventName, handler]) => socket.off(eventName, handler));
-  }, [isFarmer, session?.token]);
+  }, [isFarmer, session?.token, session?.offlineDemo, socketStatus, onLiveEvent]);
 
   return (
     <section className="activity-panel">
       <h2>{isFarmer ? "Farmer live socket inbox" : "Buyer live socket inbox"}</h2>
       <div className="socket-event-list">
         {events.length === 0 ? (
-          <div className="empty-state">Live bids and connection updates will appear here in real time.</div>
+          <div className="empty-state">Live bids, counter-offers, and order updates appear here in real time.</div>
         ) : (
           events.map((event, i) => (
             <div className="socket-event" key={`${event.eventName}-${event.at}-${i}`}>
               <b>{event.eventName}</b>
-              <span>{event.payload?.message || `Rs ${event.payload?.pricePerQuintal || ""}`}</span>
+              <span>
+                {event.payload?.message ||
+                  (event.payload?.orderNo ? `Order ${event.payload.orderNo} (${event.payload.status})` : `Rs ${event.payload?.pricePerQuintal || ""}`)}
+              </span>
               <small>{event.at}</small>
             </div>
           ))
@@ -129,7 +136,7 @@ export function FarmerDashboard() {
       } else {
         await apiRequest(`/api/marketplace/bids/${bidId}/accept`, { method: "POST" });
       }
-      pushToast({ type: "success", title: "Bid accepted", body: "Order created and ready for escrow." });
+      pushToast({ type: "success", title: "Bid accepted", body: "Order created and ready for buyer escrow." });
       loadData();
       navigate("/escrow");
     } catch (err) {
@@ -161,17 +168,17 @@ export function FarmerDashboard() {
       <div className="page-head">
         <div>
           <span className="eyebrow">
-            <Sprout size={16} /> Farmer workspace
+            <Sprout size={16} /> Farmer seller studio
           </span>
-          <h1>Farmer Dashboard</h1>
+          <h1>Welcome, {session?.user?.name}</h1>
         </div>
         <LiveStatus />
       </div>
 
       <section className="dashboard-grid">
-        <Metric label="Active crop listings" value={crops.length} icon={Leaf} />
-        <Metric label="Pending bids & requests" value={bids.filter((b) => b.status === "pending").length + connections.length} icon={MessageCircle} />
-        <Metric label="Escrow awaiting release" value={`Rs ${escrowTotal.toLocaleString()}`} icon={LockKeyhole} />
+        <Metric label="My active listings" value={crops.length} icon={Leaf} />
+        <Metric label="Open buyer bids" value={bids.filter((b) => b.status === "pending").length} icon={MessageCircle} />
+        <Metric label="Escrow awaiting delivery" value={`Rs ${escrowTotal.toLocaleString()}`} icon={LockKeyhole} />
         <Metric label="Trust score / Alerts" value={`${session?.user?.trustScore || 82}/100 (${unreadCount})`} icon={ShieldCheck} />
       </section>
 
@@ -180,26 +187,26 @@ export function FarmerDashboard() {
           <div className="section-heading inline">
             <div>
               <span className="eyebrow">
-                <UploadCloud size={16} /> Crop listing flow
+                <UploadCloud size={16} /> Harvest to sale
               </span>
-              <h2>Sell directly today</h2>
+              <h2>Manage your crops & sales</h2>
             </div>
             <Link className="primary small" to="/farmer/upload-crop">
-              Upload crop
+              + Upload crop
             </Link>
           </div>
           <div className="farmer-actions">
             <Link className="action-tile" to="/farmer/upload-crop">
-              <CheckCircle2 size={18} /> Add crop & media
-            </Link>
-            <Link className="action-tile" to="/marketplace">
-              <CheckCircle2 size={18} /> Browse active listings
-            </Link>
-            <Link className="action-tile" to="/warehouse">
-              <CheckCircle2 size={18} /> Warehouse receipts
+              <CheckCircle2 size={18} /> List new harvest lot
             </Link>
             <Link className="action-tile" to="/negotiate">
-              <CheckCircle2 size={18} /> Open negotiation
+              <CheckCircle2 size={18} /> Buyer chat rooms ({connections.length})
+            </Link>
+            <Link className="action-tile" to="/warehouse">
+              <CheckCircle2 size={18} /> Warehouse receipts & loans
+            </Link>
+            <Link className="action-tile" to="/escrow">
+              <CheckCircle2 size={18} /> Track orders & payouts ({orders.length})
             </Link>
           </div>
           {recommendation?.advice && (
@@ -209,56 +216,103 @@ export function FarmerDashboard() {
             </div>
           )}
         </section>
-        <RoleSocketInbox role="farmer" />
+        <RoleSocketInbox role="farmer" onLiveEvent={loadData} />
       </section>
 
       <section className="two-col">
-        <PriceDashboard initialCommodity="Soybean" />
+        <section className="activity-panel">
+          <h2>My listed crops ({crops.length})</h2>
+          {crops.length === 0 ? (
+            <div className="empty-state">
+              You have not listed any crops yet. <Link to="/farmer/upload-crop" style={{ color: "var(--leaf)", fontWeight: 800 }}>Upload your first crop</Link>
+            </div>
+          ) : (
+            crops.slice(0, 5).map((c) => (
+              <Link className="activity-row" key={c._id} to={`/crop/${c._id}`}>
+                <Leaf size={18} />
+                <div>
+                  <b>
+                    {c.commodity} {c.variety} — Rs {c.expectedPrice}/q
+                  </b>
+                  <span>
+                    {c.quantityQuintal} quintals | Grade {c.grade} | Status: {c.status}
+                  </span>
+                </div>
+                <ChevronRight size={18} />
+              </Link>
+            ))
+          )}
+        </section>
+
         <section className="activity-panel">
           <h2>Incoming buyer bids & requests</h2>
           {bids.length === 0 && connections.length === 0 ? (
             <div className="empty-state">No bids or connection requests yet.</div>
           ) : (
             <>
-              {bids.slice(0, 4).map((bid) => (
-                <div className="activity-row" key={bid._id}>
-                  <ShoppingBasket size={18} />
-                  <div>
-                    <b>
-                      {bid.cropListing?.commodity || "Crop"} — Rs {bid.pricePerQuintal}/q ({bid.quantityQuintal} q)
-                    </b>
-                    <span>
-                      Buyer: {bid.buyer?.name || "Buyer"} | Status: {bid.status}
-                    </span>
+              {bids.slice(0, 4).map((bid) => {
+                const bidCropId = bid.cropListing?._id || bid.cropListing;
+                const bidBuyerId = bid.buyer?._id || bid.buyer;
+                const roomId = `crop:${bidCropId}:buyer:${bidBuyerId}`;
+                return (
+                  <div className="activity-row" key={bid._id}>
+                    <ShoppingBasket size={18} />
+                    <div>
+                      <b>
+                        {bid.cropListing?.commodity || "Crop"} — Rs {bid.pricePerQuintal}/q ({bid.quantityQuintal} q)
+                      </b>
+                      <span>
+                        Buyer: {bid.buyer?.name || "Buyer"} | Status: {bid.status}
+                      </span>
+                    </div>
+                    <div className="card-actions" style={{ marginTop: 0 }}>
+                      <Link
+                        className="secondary small"
+                        to={`/negotiate/${encodeURIComponent(roomId)}?cropId=${encodeURIComponent(bidCropId || "")}`}
+                      >
+                        Negotiate
+                      </Link>
+                      {bid.status === "pending" && (
+                        <button type="button" className="primary small" onClick={() => handleAcceptBid(bid._id)}>
+                          Accept
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  {bid.status === "pending" && (
-                    <button type="button" className="primary small" onClick={() => handleAcceptBid(bid._id)}>
-                      Accept
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
               {connections.slice(0, 3).map((conn) => (
                 <div className="activity-row" key={conn._id}>
                   <MessageCircle size={18} />
                   <div>
-                    <b>Connection ({conn.status})</b>
+                    <b>
+                      {conn.buyer?.name || "Buyer"} — {conn.cropListing?.commodity || "Crop"} ({conn.status})
+                    </b>
                     <span>{conn.message || "Buyer wants to negotiate"}</span>
                   </div>
-                  {conn.status === "pending" ? (
-                    <button type="button" className="secondary small" onClick={() => handleRespondConnection(conn._id, "accepted")}>
-                      Accept
-                    </button>
-                  ) : (
-                    <Link className="secondary small" to={`/negotiate/${encodeURIComponent(conn.roomId)}`}>
-                      Chat
+                  <div className="card-actions" style={{ marginTop: 0 }}>
+                    {conn.status === "pending" && (
+                      <button type="button" className="primary small" onClick={() => handleRespondConnection(conn._id, "accepted")}>
+                        Accept
+                      </button>
+                    )}
+                    <Link
+                      className="secondary small"
+                      to={`/negotiate/${encodeURIComponent(conn.roomId)}?cropId=${encodeURIComponent(conn.cropListing?._id || conn.cropListing || "")}`}
+                    >
+                      Open chat
                     </Link>
-                  )}
+                  </div>
                 </div>
               ))}
             </>
           )}
         </section>
+      </section>
+
+      <section className="two-col">
+        <PriceDashboard initialCommodity="Soybean" />
+        <ActivityPanel />
       </section>
     </main>
   );
@@ -266,34 +320,51 @@ export function FarmerDashboard() {
 
 export function BuyerDashboard() {
   const { session } = useAuth();
+  const { pushToast } = useNotifications();
   const [crops, setCrops] = useState([]);
   const [bids, setBids] = useState([]);
+  const [connections, setConnections] = useState([]);
   const [orders, setOrders] = useState([]);
 
-  useEffect(() => {
-    if (!session?.user) return undefined;
-    const timer = setTimeout(() => {
-      if (session.offlineDemo) {
-        setCrops(getLocalCrops());
-        setBids(getLocalBids());
-        setOrders(getLocalOrders());
-        return;
-      }
-      Promise.all([
-        apiRequest("/api/marketplace/crops").catch(() => []),
-        apiRequest("/api/marketplace/bids").catch(() => []),
-        apiRequest("/api/orders").catch(() => []),
-      ]).then(([cropList, bidList, orderList]) => {
-        setCrops(Array.isArray(cropList) ? cropList : []);
-        setBids(Array.isArray(bidList) ? bidList : []);
-        setOrders(Array.isArray(orderList) ? orderList : []);
-      });
-    }, 0);
-    return () => clearTimeout(timer);
+  const loadBuyerData = useCallback(() => {
+    if (!session?.user) return;
+    if (session.offlineDemo) {
+      setCrops(getLocalCrops());
+      setBids(getLocalBids());
+      setConnections(getLocalConnections());
+      setOrders(getLocalOrders());
+      return;
+    }
+    Promise.all([
+      apiRequest("/api/marketplace/crops").catch(() => []),
+      apiRequest("/api/marketplace/bids").catch(() => []),
+      apiRequest("/api/marketplace/connections").catch(() => []),
+      apiRequest("/api/orders").catch(() => []),
+    ]).then(([cropList, bidList, connList, orderList]) => {
+      setCrops(Array.isArray(cropList) ? cropList : []);
+      setBids(Array.isArray(bidList) ? bidList : []);
+      setConnections(Array.isArray(connList) ? connList : []);
+      setOrders(Array.isArray(orderList) ? orderList : []);
+    });
   }, [session]);
 
+  useEffect(() => {
+    const timer = setTimeout(loadBuyerData, 0);
+    return () => clearTimeout(timer);
+  }, [loadBuyerData]);
+
+  const acceptCounterOffer = async (bidId) => {
+    try {
+      await apiRequest(`/api/marketplace/bids/${bidId}/accept`, { method: "POST" });
+      pushToast({ type: "success", title: "Counter offer accepted", body: "Order created. Please fund escrow." });
+      loadBuyerData();
+    } catch (err) {
+      pushToast({ type: "error", title: "Could not accept", body: err.message });
+    }
+  };
+
   const fundedEscrow = orders
-    .filter((o) => o.status === "escrow_funded" || o.escrowStatus === "funded")
+    .filter((o) => ["escrow_funded", "logistics_assigned", "picked_up", "delivered", "verified"].includes(o.status))
     .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
 
   return (
@@ -301,96 +372,163 @@ export function BuyerDashboard() {
       <div className="page-head">
         <div>
           <span className="eyebrow">
-            <ShoppingBasket size={16} /> Buyer procurement
+            <ShoppingBasket size={16} /> Buyer procurement hub
           </span>
-          <h1>Buyer Dashboard</h1>
+          <h1>Welcome, {session?.user?.name}</h1>
         </div>
         <LiveStatus />
       </div>
 
       <section className="dashboard-grid">
-        <Metric label="Active marketplace crops" value={crops.length} icon={Search} />
-        <Metric label="My bids" value={bids.length} icon={MessageCircle} />
-        <Metric label="Escrow funded" value={`Rs ${fundedEscrow.toLocaleString()}`} icon={LockKeyhole} />
-        <Metric label="Active orders" value={orders.length} icon={Truck} />
+        <Metric label="Available crops" value={crops.length} icon={Search} />
+        <Metric label="My active bids" value={bids.length} icon={MessageCircle} />
+        <Metric label="Escrow held" value={`Rs ${fundedEscrow.toLocaleString()}`} icon={LockKeyhole} />
+        <Metric label="My orders" value={orders.length} icon={Truck} />
       </section>
 
       <section className="two-col">
-        <PriceDashboard />
-        <RoleSocketInbox role="buyer" />
+        <section className="chart-panel">
+          <div className="section-heading inline">
+            <div>
+              <span className="eyebrow">
+                <ShoppingBasket size={16} /> Procurement workflow
+              </span>
+              <h2>Source crops directly</h2>
+            </div>
+            <Link className="primary small" to="/marketplace">
+              Browse marketplace
+            </Link>
+          </div>
+          <div className="farmer-actions">
+            <Link className="action-tile" to="/marketplace">
+              <Search size={18} /> Discover verified lots
+            </Link>
+            <Link className="action-tile" to="/negotiate">
+              <MessageCircle size={18} /> Active chats ({connections.length})
+            </Link>
+            <Link className="action-tile" to="/escrow">
+              <LockKeyhole size={18} /> Fund escrow & complete orders
+            </Link>
+            <Link className="action-tile" to="/escrow">
+              <PackageCheck size={18} /> Confirm crop delivery
+            </Link>
+          </div>
+        </section>
+        <RoleSocketInbox role="buyer" onLiveEvent={loadBuyerData} />
       </section>
 
       <section className="two-col">
         <section className="activity-panel">
-          <h2>Procurement queue</h2>
-          {orders.length === 0 ? (
+          <h2>My bids & counter-offers</h2>
+          {bids.length === 0 ? (
             <div className="empty-state">
-              No procurement orders yet. <Link to="/marketplace" style={{ color: "var(--leaf)", fontWeight: 800 }}>Browse crops</Link>
+              No bids submitted yet. <Link to="/marketplace" style={{ color: "var(--leaf)", fontWeight: 800 }}>Explore crops</Link>
             </div>
           ) : (
+            bids.slice(0, 5).map((bid) => {
+              const bidCropId = bid.cropListing?._id || bid.cropListing;
+              const roomId = `crop:${bidCropId}:buyer:${session.user._id}`;
+              return (
+                <div className="activity-row" key={bid._id}>
+                  <Send size={18} />
+                  <div>
+                    <b>
+                      {bid.cropListing?.commodity || "Crop"} — Rs {bid.pricePerQuintal}/q ({bid.quantityQuintal} q)
+                    </b>
+                    <span>
+                      Farmer: {bid.farmer?.name || "Farmer"} | Status: {bid.status}
+                    </span>
+                  </div>
+                  <div className="card-actions" style={{ marginTop: 0 }}>
+                    <Link className="secondary small" to={`/negotiate/${encodeURIComponent(roomId)}?cropId=${encodeURIComponent(bidCropId || "")}`}>
+                      Chat
+                    </Link>
+                    {bid.status === "countered" && (
+                      <button type="button" className="primary small" onClick={() => acceptCounterOffer(bid._id)}>
+                        Accept counter
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </section>
+
+        <section className="activity-panel">
+          <h2>Procurement orders ({orders.length})</h2>
+          {orders.length === 0 ? (
+            <div className="empty-state">No orders yet. Place a bid in Negotiation to create an order.</div>
+          ) : (
             orders.slice(0, 5).map((order) => (
-              <Link className="activity-row" key={order._id} to="/escrow">
+              <Link className="activity-row" key={order._id} to={`/escrow?orderId=${encodeURIComponent(order._id)}`}>
                 <ShoppingBasket size={20} />
                 <div>
                   <b>
                     {order.orderNo} — Rs {Number(order.totalAmount || 0).toLocaleString()}
                   </b>
-                  <span>Status: {order.status}</span>
+                  <span>
+                    Status: {order.status} | {order.cropListing?.commodity || "Crop"}
+                  </span>
                 </div>
                 <ChevronRight size={18} />
               </Link>
             ))
           )}
         </section>
-        <ActivityPanel />
       </section>
 
-      <section className="section-grid compact">
-        <FeatureCard icon={ShieldCheck} title="Verified farmers" text="Filter by KYC, trust score, quality grade, and harvest window." />
-        <FeatureCard icon={Send} title="Socket negotiation" text="Send connection requests, counter offers, chat, files, and voice notes live." />
-        <FeatureCard icon={RouteIcon} title="Delivery control" text="Assign service providers and track escrow milestones." />
+      <section className="two-col">
+        <PriceDashboard />
+        <ActivityPanel />
       </section>
     </main>
   );
 }
 
-export function ProviderDashboard({ role }) {
+export function ServiceProviderDashboard() {
   const { session } = useAuth();
   const { pushToast } = useNotifications();
   const [orders, setOrders] = useState([]);
-  const [receipts, setReceipts] = useState([]);
-  const [financing, setFinancing] = useState([]);
   const [routeInput, setRouteInput] = useState({ from: "Sanwer", to: "Indore Mandi", stops: "Dewas" });
   const [routeResult, setRouteResult] = useState(null);
 
-  useEffect(() => {
-    if (!session?.user) return undefined;
-    const timer = setTimeout(() => {
-      if (session.offlineDemo) {
-        setOrders(getLocalOrders());
-        setReceipts(getLocalReceipts());
-        setFinancing(getLocalFinancingRequests());
-        return;
-      }
-      Promise.all([
-        apiRequest("/api/orders").catch(() => []),
-        apiRequest("/api/warehouse/receipts").catch(() => []),
-        apiRequest("/api/warehouse/financing-requests").catch(() => []),
-      ]).then(([o, r, f]) => {
-        setOrders(Array.isArray(o) ? o : []);
-        setReceipts(Array.isArray(r) ? r : []);
-        setFinancing(Array.isArray(f) ? f : []);
-      });
-    }, 0);
-    return () => clearTimeout(timer);
+  const loadOrders = useCallback(() => {
+    if (!session?.user) return;
+    if (session.offlineDemo) {
+      setOrders(getLocalOrders());
+      return;
+    }
+    apiRequest("/api/orders")
+      .then((o) => setOrders(Array.isArray(o) ? o : []))
+      .catch(() => setOrders([]));
   }, [session]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadOrders, 0);
+    return () => clearTimeout(timer);
+  }, [loadOrders]);
+
+  const updateDelivery = async (orderId, status, label) => {
+    try {
+      if (session?.offlineDemo) {
+        localUpdateOrderStatus(orderId, status, label);
+      } else {
+        await apiRequest(`/api/orders/${orderId}/tracking`, {
+          method: "POST",
+          body: JSON.stringify({ status, label, location: routeInput.to || "Destination" }),
+        });
+      }
+      pushToast({ type: "success", title: "Delivery updated", body: `Order marked ${status}.` });
+      loadOrders();
+    } catch (err) {
+      pushToast({ type: "error", title: "Tracking update failed", body: err.message });
+    }
+  };
 
   const optimizeRoute = async (e) => {
     e.preventDefault();
-    const stops = routeInput.stops
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const stops = routeInput.stops.split(",").map((s) => s.trim()).filter(Boolean);
     if (session?.offlineDemo) {
       setRouteResult({
         optimizedPath: [routeInput.from, ...stops, routeInput.to],
@@ -410,33 +548,59 @@ export function ProviderDashboard({ role }) {
     }
   };
 
-  const title =
-    role === "warehousePartner"
-      ? "Warehouse Partner Dashboard"
-      : role === "financePartner"
-        ? "Finance Partner Dashboard"
-        : "Service Provider Dashboard";
-
   return (
     <main className="page">
       <div className="page-head">
         <div>
           <span className="eyebrow">
-            {role === "warehousePartner" ? <Warehouse size={16} /> : <Truck size={16} />} Partner workspace
+            <Truck size={16} /> Logistics & quality partner
           </span>
-          <h1>{title}</h1>
+          <h1>Service Provider Dashboard</h1>
         </div>
         <LiveStatus />
       </div>
 
       <section className="dashboard-grid">
         <Metric label="Assigned orders" value={orders.length} icon={Truck} />
-        <Metric label="Warehouse receipts" value={receipts.length} icon={Warehouse} />
-        <Metric label="Financing requests" value={financing.length} icon={LockKeyhole} />
-        <Metric label="Trust score" value={`${session?.user?.trustScore || 85}/100`} icon={ShieldCheck} />
+        <Metric label="Pending pickup" value={orders.filter((o) => o.status === "logistics_assigned").length} icon={PackageCheck} />
+        <Metric label="Delivered / completed" value={orders.filter((o) => ["delivered", "completed"].includes(o.status)).length} icon={CheckCircle2} />
+        <Metric label="Fee cap" value="2.5% max" icon={ShieldCheck} />
       </section>
 
       <section className="two-col">
+        <section className="activity-panel">
+          <h2>Assigned deliveries ({orders.length})</h2>
+          {orders.length === 0 ? (
+            <div className="empty-state">No logistics jobs assigned to you yet.</div>
+          ) : (
+            orders.map((order) => (
+              <div className="activity-row" key={order._id}>
+                <Truck size={18} />
+                <div>
+                  <b>
+                    {order.orderNo} — {order.cropListing?.commodity || "Crop"} ({order.quantityQuintal} q)
+                  </b>
+                  <span>
+                    Status: {order.status} | {order.delivery?.pickupAddress || "Farm"} → {order.delivery?.dropAddress || "Buyer"}
+                  </span>
+                </div>
+                <div className="card-actions" style={{ marginTop: 0 }}>
+                  {order.status === "logistics_assigned" && (
+                    <button type="button" className="secondary small" onClick={() => updateDelivery(order._id, "picked_up", "Picked up from farm")}>
+                      Mark Picked Up
+                    </button>
+                  )}
+                  {["logistics_assigned", "picked_up", "escrow_funded"].includes(order.status) && (
+                    <button type="button" className="primary small" onClick={() => updateDelivery(order._id, "delivered", "Delivered to buyer")}>
+                      Mark Delivered
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+
         <section className="chart-panel">
           <h2>Smart route optimizer</h2>
           <form className="auth-form-grid" onSubmit={optimizeRoute}>
@@ -453,39 +617,175 @@ export function ProviderDashboard({ role }) {
             </div>
           )}
         </section>
+      </section>
+    </main>
+  );
+}
 
+export function WarehousePartnerDashboard() {
+  const { session } = useAuth();
+  const [receipts, setReceipts] = useState([]);
+
+  useEffect(() => {
+    if (!session?.user) return;
+    if (session.offlineDemo) {
+      Promise.resolve().then(() => setReceipts(getLocalReceipts()));
+      return;
+    }
+    apiRequest("/api/warehouse/receipts")
+      .then((r) => setReceipts(Array.isArray(r) ? r : []))
+      .catch(() => setReceipts([]));
+  }, [session]);
+
+  const totalQuintals = receipts.reduce((sum, r) => sum + Number(r.quantityQuintal || 0), 0);
+
+  return (
+    <main className="page">
+      <div className="page-head">
+        <div>
+          <span className="eyebrow">
+            <Warehouse size={16} /> Warehouse operations
+          </span>
+          <h1>Warehouse Partner Dashboard</h1>
+        </div>
+        <LiveStatus />
+      </div>
+
+      <section className="dashboard-grid">
+        <Metric label="Issued receipts" value={receipts.length} icon={Warehouse} />
+        <Metric label="Stored volume" value={`${totalQuintals} q`} icon={Leaf} />
+        <Metric label="Trust score" value={`${session?.user?.trustScore || 95}/100`} icon={ShieldCheck} />
+        <Metric label="Credit ratio" value="70% LTV" icon={CircleDollarSign} />
+      </section>
+
+      <section className="two-col">
         <section className="activity-panel">
-          <h2>Partner actions</h2>
+          <div className="section-heading inline">
+            <h2>Recent warehouse receipts</h2>
+            <Link className="primary small" to="/warehouse">
+              Issue receipt
+            </Link>
+          </div>
+          {receipts.length === 0 ? (
+            <div className="empty-state">No receipts issued yet.</div>
+          ) : (
+            receipts.slice(0, 6).map((r) => (
+              <div className="activity-row" key={r._id}>
+                <Warehouse size={18} />
+                <div>
+                  <b>
+                    {r.receiptNo} — {r.commodity} ({r.quantityQuintal} q)
+                  </b>
+                  <span>
+                    Value: Rs {Number(r.marketValue || 0).toLocaleString()} | Status: {r.financingEligibility?.status}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+        <ActivityPanel />
+      </section>
+    </main>
+  );
+}
+
+export function FinancePartnerDashboard() {
+  const { session } = useAuth();
+  const { pushToast } = useNotifications();
+  const [requests, setRequests] = useState([]);
+
+  const loadRequests = useCallback(() => {
+    if (!session?.user) return;
+    if (session.offlineDemo) {
+      setRequests(getLocalFinancingRequests());
+      return;
+    }
+    apiRequest("/api/warehouse/financing-requests")
+      .then((f) => setRequests(Array.isArray(f) ? f : []))
+      .catch(() => setRequests([]));
+  }, [session]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadRequests, 0);
+    return () => clearTimeout(timer);
+  }, [loadRequests]);
+
+  const reviewRequest = async (id, status) => {
+    try {
+      await apiRequest(`/api/warehouse/financing-requests/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      pushToast({ type: "success", title: `Loan request ${status}` });
+      loadRequests();
+    } catch (err) {
+      pushToast({ type: "error", title: "Review failed", body: err.message });
+    }
+  };
+
+  const totalRequested = requests.reduce((sum, r) => sum + Number(r.requestedAmount || 0), 0);
+
+  return (
+    <main className="page">
+      <div className="page-head">
+        <div>
+          <span className="eyebrow">
+            <Building2 size={16} /> WRS credit & lending
+          </span>
+          <h1>Finance Partner Dashboard</h1>
+        </div>
+        <LiveStatus />
+      </div>
+
+      <section className="dashboard-grid">
+        <Metric label="Financing requests" value={requests.length} icon={CircleDollarSign} />
+        <Metric label="Pending review" value={requests.filter((r) => r.status === "requested").length} icon={Gauge} />
+        <Metric label="Total requested" value={`Rs ${totalRequested.toLocaleString()}`} icon={LockKeyhole} />
+        <Metric label="Max LTV" value="70% receipt value" icon={ShieldCheck} />
+      </section>
+
+      <section className="two-col">
+        <section className="activity-panel">
+          <h2>WRS loan queue</h2>
+          {requests.length === 0 ? (
+            <div className="empty-state">No financing requests submitted yet.</div>
+          ) : (
+            requests.map((req) => (
+              <div className="activity-row" key={req._id}>
+                <CircleDollarSign size={18} />
+                <div>
+                  <b>
+                    Rs {Number(req.requestedAmount || 0).toLocaleString()} ({req.status})
+                  </b>
+                  <span>
+                    Farmer: {req.farmer?.name || "Farmer"} | Receipt: {req.receipt?.receiptNo || req.receipt}
+                  </span>
+                </div>
+                {req.status === "requested" && !session?.offlineDemo && (
+                  <div className="card-actions" style={{ marginTop: 0 }}>
+                    <button type="button" className="primary small" onClick={() => reviewRequest(req._id, "approved")}>
+                      Approve
+                    </button>
+                    <button type="button" className="secondary small" onClick={() => reviewRequest(req._id, "rejected")}>
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </section>
+        <section className="activity-panel">
+          <h2>Warehouse & calculator</h2>
           <Link className="activity-row" to="/warehouse">
             <Warehouse size={20} />
             <div>
-              <b>Manage WRS receipts & financing</b>
-              <span>Issue storage receipts or review credit requests</span>
+              <b>Inspect WRS receipts & forecasts</b>
+              <span>Verify collateral value before disbursement</span>
             </div>
             <ChevronRight size={18} />
           </Link>
-          <Link className="activity-row" to="/escrow">
-            <LockKeyhole size={20} />
-            <div>
-              <b>Escrow & delivery tracking</b>
-              <span>Update transit milestones</span>
-            </div>
-            <ChevronRight size={18} />
-          </Link>
-          <div className="activity-row">
-            <Bot size={20} />
-            <div>
-              <b>Fee cap policy</b>
-              <span>Platform service fee capped at 2.5%</span>
-            </div>
-          </div>
-          <div className="activity-row">
-            <Phone size={20} />
-            <div>
-              <b>Low-data mode ready</b>
-              <span>Works in rural bandwidth environments</span>
-            </div>
-          </div>
         </section>
       </section>
     </main>
@@ -499,32 +799,18 @@ export function DashboardEntry() {
 }
 
 export function RoleDashboard() {
-  const { role } = useParams();
   const { session } = useAuth();
   const { t } = usePreferences();
 
   if (!session?.user) return <PrimaryDashboard />;
-
-  const roleMap = {
-    farmer: "farmer",
-    buyer: "buyer",
-    provider: "serviceProvider",
-    serviceProvider: "serviceProvider",
-    warehouse: "warehousePartner",
-    warehousePartner: "warehousePartner",
-    finance: "financePartner",
-    financePartner: "financePartner",
-    admin: "admin",
-  };
-  const requested = roleMap[role] || session.user.role;
-  const allowedRole = session.user.role === "admin" || session.user.role === requested ? requested : session.user.role;
-
-  return <DashboardView role={allowedRole} key={t.app} />;
+  return <DashboardView role={session.user.role} key={`${session.user.role}-${t.app}`} />;
 }
 
 function DashboardView({ role }) {
   if (role === "farmer") return <FarmerDashboard />;
   if (role === "buyer") return <BuyerDashboard />;
   if (role === "admin") return <AdminDashboard />;
-  return <ProviderDashboard role={role} />;
+  if (role === "warehousePartner") return <WarehousePartnerDashboard />;
+  if (role === "financePartner") return <FinancePartnerDashboard />;
+  return <ServiceProviderDashboard />;
 }

@@ -19,11 +19,13 @@ export function AuthProvider({ session, setSession, children }) {
     const socket = connectSocket(session.token, session.user?.role);
     const onReady = () => setLiveStatus("live");
     const onDisconnect = () => setLiveStatus("reconnecting");
+    const onError = () => setLiveStatus("reconnecting");
     const onNotif = (notification) => addLiveNotification(notification);
 
     socket?.on("socket:ready", onReady);
     socket?.on("connect", onReady);
     socket?.on("disconnect", onDisconnect);
+    socket?.on("connect_error", onError);
     socket?.on("notification:new", onNotif);
 
     if (socket?.connected) {
@@ -34,6 +36,7 @@ export function AuthProvider({ session, setSession, children }) {
       socket?.off("socket:ready", onReady);
       socket?.off("connect", onReady);
       socket?.off("disconnect", onDisconnect);
+      socket?.off("connect_error", onError);
       socket?.off("notification:new", onNotif);
     };
   }, [session, addLiveNotification]);

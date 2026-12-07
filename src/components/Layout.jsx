@@ -34,27 +34,68 @@ export function Layout({ children }) {
         </Link>
 
         <nav className={`nav ${menuOpen ? "open" : ""}`}>
-          <NavLink to="/marketplace" onClick={closeMenu}>
-            {t.marketplace}
-          </NavLink>
           {session?.user ? (
             <>
               <NavLink to={`/dashboard/${session.user.role}`} onClick={closeMenu}>
                 {t.dashboard}
               </NavLink>
-              <NavLink to="/negotiate" onClick={closeMenu}>
-                {t.negotiate}
-              </NavLink>
-              <NavLink to="/warehouse" onClick={closeMenu}>
-                {t.wrs}
-              </NavLink>
-              <NavLink to="/escrow" onClick={closeMenu}>
-                {t.escrow}
-              </NavLink>
-              {session.user.role === "admin" && (
-                <NavLink to="/admin" onClick={closeMenu}>
-                  {t.admin}
+              {session.user.role === "farmer" && (
+                <>
+                  <NavLink to="/farmer/upload-crop" onClick={closeMenu}>
+                    {t.uploadCrop}
+                  </NavLink>
+                  <NavLink to="/marketplace" onClick={closeMenu}>
+                    {t.marketplace}
+                  </NavLink>
+                  <NavLink to="/negotiate" onClick={closeMenu}>
+                    {t.negotiate}
+                  </NavLink>
+                  <NavLink to="/warehouse" onClick={closeMenu}>
+                    {t.wrs}
+                  </NavLink>
+                  <NavLink to="/escrow" onClick={closeMenu}>
+                    {t.escrow}
+                  </NavLink>
+                </>
+              )}
+              {session.user.role === "buyer" && (
+                <>
+                  <NavLink to="/marketplace" onClick={closeMenu}>
+                    {t.marketplace}
+                  </NavLink>
+                  <NavLink to="/negotiate" onClick={closeMenu}>
+                    {t.negotiate}
+                  </NavLink>
+                  <NavLink to="/escrow" onClick={closeMenu}>
+                    {t.escrow}
+                  </NavLink>
+                </>
+              )}
+              {session.user.role === "serviceProvider" && (
+                <NavLink to="/escrow" onClick={closeMenu}>
+                  Deliveries & Escrow
                 </NavLink>
+              )}
+              {(session.user.role === "warehousePartner" || session.user.role === "financePartner") && (
+                <NavLink to="/warehouse" onClick={closeMenu}>
+                  {t.wrs}
+                </NavLink>
+              )}
+              {session.user.role === "admin" && (
+                <>
+                  <NavLink to="/admin" onClick={closeMenu}>
+                    {t.admin}
+                  </NavLink>
+                  <NavLink to="/marketplace" onClick={closeMenu}>
+                    {t.marketplace}
+                  </NavLink>
+                  <NavLink to="/warehouse" onClick={closeMenu}>
+                    {t.wrs}
+                  </NavLink>
+                  <NavLink to="/escrow" onClick={closeMenu}>
+                    {t.escrow}
+                  </NavLink>
+                </>
               )}
               <button type="button" className="nav-mobile-action" onClick={handleLogout}>
                 <LogOut size={16} /> {t.logout} ({session.user.name})
@@ -62,6 +103,9 @@ export function Layout({ children }) {
             </>
           ) : (
             <>
+              <NavLink to="/marketplace" onClick={closeMenu}>
+                {t.marketplace}
+              </NavLink>
               <NavLink to="/auth" onClick={closeMenu}>
                 {t.register}
               </NavLink>
@@ -143,7 +187,7 @@ export function Layout({ children }) {
           {session?.user ? (
             <>
               <Link className="secondary small desktop-only" to={`/dashboard/${session.user.role}`}>
-                {session.user.name}
+                {session.user.name} · {session.user.role}
               </Link>
               <button type="button" className="primary small desktop-only" onClick={handleLogout}>
                 {t.logout}

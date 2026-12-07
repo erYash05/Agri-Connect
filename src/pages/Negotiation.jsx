@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, FileImage, Mic, Send } from "lucide-react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications } from "../context/NotificationContext";
 import { usePreferences } from "../context/PreferencesContext";
@@ -8,12 +8,19 @@ import {
   apiRequest,
   getLocalBids,
   getLocalChat,
+  getLocalConnections,
   getLocalCrops,
   localAcceptBid,
   localCreateBid,
   localSendMessage,
 } from "../lib/api";
 import { getSocket } from "../lib/socket";
+
+function parseRoomParts(roomId) {
+  const match = String(roomId || "").match(/^crop:([^:]+):buyer:([^:]+)$/);
+  if (!match) return { cropId: "", buyerId: "" };
+  return { cropId: match[1], buyerId: match[2] };
+}
 
 export function Negotiation() {
   const { roomId: paramRoomId } = useParams();
@@ -23,10 +30,12 @@ export function Negotiation() {
   const { pushToast } = useNotifications();
   const { t } = usePreferences();
 
-  const cropId = searchParams.get("cropId") || "";
-  const farmerId = searchParams.get("farmerId") || "";
-  const activeRoom = paramRoomId ? decodeURIComponent(paramRoomId) : `demo-room-${session?.user?._id || "guest"}`;
+  const decodedParamRoom = paramRoomId ? decodeURIComponent(paramRoomId) : "";
+  const queryCropId = searchParams.get("cropId") || "";
+  const queryFarmerId = searchParams.get("farmerId") || "";
 
+  const [connections, setConnections] = useState([]);
+  const [allBids, setAllBids] = useState([]);
   const [messages, setMessages] = useState([]);
   const [bids, setBids] = useState([]);
   const [text, setText] = useState("");
@@ -36,11 +45,95 @@ export function Negotiation() {
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
 
+  const rooms = useMemo(() => {
+    const map = new Map();
+    connections.forEach((c) => {
+      if (!c?.roomId) return;
+      const cid = c.cropListing?._id || c.cropListing || "";
+      const cropLabel = c.cropListing?.commodity
+        ? `${c.cropListing.commodity}${c.cropListing.variety ? ` ${c.cropListing.variety}` : ""}`
+        : "Crop Lot";
+      const otherName = session?.user?.role === "farmer" ? c.buyer?.name || "Buyer" : c.farmer?.name || "Farmer";
+      map.set(c.roomId, {
+        roomId: c.roomId,
+        cropId: String(cid),
+        farmerId: String(c.farmer?._id || c.farmer || ""),
+        buyerId: String(c.buyer?._id || c.buyer || ""),
+        label: `${cropLabel} · ${otherName}`,
+      });
+    });
+    allBids.forEach((b) => {
+      const cid = b.cropListing?._id || b.cropListing || "";
+      const bidBuyerId = b.buyer?._id || b.buyer || "";
+      if (!cid || !bidBuyerId) return;
+      const rId = `crop:${cid}:buyer:${bidBuyerId}`;
+      if (!map.has(rId)) {
+        const cropLabel = b.cropListing?.commodity || "Crop Lot";
+        const otherName = session?.user?.role === "farmer" ? b.buyer?.name || "Buyer" : b.farmer?.name || "Farmer";
+        map.set(rId, {
+          roomId: rId,
+          cropId: String(cid),
+          farmerId: String(b.farmer?._id || b.farmer || ""),
+          buyerId: String(bidBuyerId),
+          label: `${cropLabel} · ${otherName}`,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [connections, allBids, session?.user?.role]);
+
+  const activeRoom = useMemo(() => {
+    if (decodedParamRoom) return decodedParamRoom;
+    const matchedByCrop = queryCropId ? rooms.find((r) => r.cropId === queryCropId)?.roomId : "";
+    if (matchedByCrop) return matchedByCrop;
+    if (rooms[0]?.roomId) return rooms[0].roomId;
+    const savedRoom = sessionStorage.getItem("agriconnect_last_room");
+    if (savedRoom && savedRoom.startsWith("crop:")) return savedRoom;
+    return "";
+  }, [decodedParamRoom, queryCropId, rooms]);
+
+  const parsedRoom = useMemo(() => parseRoomParts(activeRoom), [activeRoom]);
+  const effectiveCropId = queryCropId || parsedRoom.cropId || rooms.find((r) => r.roomId === activeRoom)?.cropId || "";
+  const effectiveFarmerId = queryFarmerId || rooms.find((r) => r.roomId === activeRoom)?.farmerId || "";
+
+  useEffect(() => {
+    if (activeRoom) {
+      sessionStorage.setItem("agriconnect_last_room", activeRoom);
+      if (!decodedParamRoom) {
+        navigate(
+          `/negotiate/${encodeURIComponent(activeRoom)}${effectiveCropId ? `?cropId=${encodeURIComponent(effectiveCropId)}` : ""}`,
+          { replace: true }
+        );
+      }
+    }
+  }, [activeRoom, decodedParamRoom, effectiveCropId, navigate]);
+
+  const loadDirectory = useCallback(async () => {
+    if (!session?.user) return;
+    if (session.offlineDemo) {
+      setConnections(getLocalConnections());
+      setAllBids(getLocalBids());
+      return;
+    }
+    const [connList, bidList] = await Promise.all([
+      apiRequest("/api/marketplace/connections").catch(() => []),
+      apiRequest("/api/marketplace/bids").catch(() => []),
+    ]);
+    if (Array.isArray(connList)) setConnections(connList);
+    if (Array.isArray(bidList)) setAllBids(bidList);
+  }, [session]);
+
   const loadRoomData = useCallback(async () => {
+    if (!activeRoom) {
+      setMessages([]);
+      setBids([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     if (!session?.user || session.offlineDemo) {
       setMessages(getLocalChat(activeRoom).messages || []);
-      setBids(getLocalBids(cropId || undefined));
+      setBids(getLocalBids(effectiveCropId || undefined));
       setLoading(false);
       return;
     }
@@ -48,34 +141,50 @@ export function Negotiation() {
     try {
       const [chatData, bidData] = await Promise.all([
         apiRequest(`/api/engagement/chats/${encodeURIComponent(activeRoom)}`),
-        apiRequest(`/api/marketplace/bids${cropId ? `?cropListing=${encodeURIComponent(cropId)}` : ""}`),
+        apiRequest(`/api/marketplace/bids${effectiveCropId ? `?cropListing=${encodeURIComponent(effectiveCropId)}` : ""}`),
       ]);
       setMessages(chatData?.messages || []);
-      setBids(Array.isArray(bidData) ? bidData : []);
+      const filteredBids = (Array.isArray(bidData) ? bidData : []).filter((b) => {
+        if (!parsedRoom.buyerId) return true;
+        return String(b.buyer?._id || b.buyer) === String(parsedRoom.buyerId);
+      });
+      setBids(filteredBids);
+      if (filteredBids[0]?.pricePerQuintal) {
+        setOffer(Number(filteredBids[0].pricePerQuintal));
+        setQuantity(Number(filteredBids[0].quantityQuintal || 50));
+      }
     } catch {
       setMessages(getLocalChat(activeRoom).messages || []);
-      setBids(getLocalBids(cropId || undefined));
+      setBids(getLocalBids(effectiveCropId || undefined));
     } finally {
       setLoading(false);
     }
-  }, [activeRoom, cropId, session]);
+  }, [activeRoom, effectiveCropId, parsedRoom.buyerId, session]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      loadDirectory();
       loadRoomData();
     }, 0);
     return () => clearTimeout(timer);
-  }, [loadRoomData]);
+  }, [loadDirectory, loadRoomData]);
 
   useEffect(() => {
     const socket = getSocket();
-    if (!socket || !session?.user) return undefined;
+    if (!socket || !session?.user || !activeRoom || session?.offlineDemo) return undefined;
 
     socket.emit("room:join", { roomId: activeRoom });
 
+    const onConnect = () => {
+      socket.emit("room:join", { roomId: activeRoom });
+    };
     const onMessage = (msg) => {
-      setMessages((prev) => [...prev, msg]);
-      if (String(msg.sender?._id || msg.sender) !== String(session.user._id)) {
+      setMessages((prev) => {
+        if (msg?._id && prev.some((m) => String(m._id) === String(msg._id))) return prev;
+        return [...prev, msg];
+      });
+      const senderId = String(msg.sender?._id || msg.sender || "");
+      if (senderId && senderId !== String(session.user._id)) {
         setUnread((u) => u + 1);
       }
     };
@@ -88,22 +197,32 @@ export function Negotiation() {
       pushToast({ type: "info", title: "Live bid update", body: `Rs ${payload.pricePerQuintal}/q` });
       loadRoomData();
     };
+    const onOrderCreated = (order) => {
+      pushToast({ type: "success", title: "Order created!", body: `Order ${order.orderNo} is ready in Escrow.` });
+      loadRoomData();
+    };
 
+    socket.on("connect", onConnect);
     socket.on("chat:message", onMessage);
     socket.on("chat:typing", onTyping);
     socket.on("bid:update", onBidUpdate);
+    socket.on("order:created", onOrderCreated);
 
     return () => {
+      socket.off("connect", onConnect);
       socket.off("chat:message", onMessage);
       socket.off("chat:typing", onTyping);
       socket.off("bid:update", onBidUpdate);
+      socket.off("order:created", onOrderCreated);
     };
-  }, [activeRoom, session?.user, loadRoomData, pushToast]);
+  }, [activeRoom, session?.user, session?.offlineDemo, socketStatus, loadRoomData, pushToast]);
 
   const handleTyping = (value) => {
     setText(value);
     setUnread(0);
-    getSocket()?.emit("chat:typing", { roomId: activeRoom, isTyping: Boolean(value.trim()) });
+    if (activeRoom) {
+      getSocket()?.emit("chat:typing", { roomId: activeRoom, isTyping: Boolean(value.trim()) });
+    }
   };
 
   const sendMessage = async (attachments = [], overrideText) => {
@@ -111,6 +230,11 @@ export function Negotiation() {
     if (!body && !attachments.length) return;
     if (!session?.user) {
       pushToast({ type: "error", title: "Sign in required", body: "Please sign in to send chat messages." });
+      navigate("/signin");
+      return;
+    }
+    if (!activeRoom) {
+      pushToast({ type: "error", title: "Select a crop first", body: "Open a crop in Marketplace to start negotiating." });
       return;
     }
 
@@ -124,12 +248,15 @@ export function Negotiation() {
     }
 
     try {
+      const participants = [session.user._id, parsedRoom.buyerId, effectiveFarmerId].filter(Boolean);
       const saved = await apiRequest("/api/engagement/chats/messages", {
         method: "POST",
-        body: JSON.stringify({ roomId: activeRoom, text: body, attachments }),
+        body: JSON.stringify({ roomId: activeRoom, text: body, attachments, participants }),
       });
-      getSocket()?.emit("chat:message", { roomId: activeRoom, text: body, attachments });
-      setMessages((prev) => [...prev, saved]);
+      setMessages((prev) => {
+        if (saved?._id && prev.some((m) => String(m._id) === String(saved._id))) return prev;
+        return [...prev, saved];
+      });
     } catch (err) {
       pushToast({ type: "error", title: "Message failed", body: err.message });
     }
@@ -152,12 +279,16 @@ export function Negotiation() {
     }
   };
 
-  const submitBid = async () => {
+  const submitBuyerBid = async () => {
     if (!session?.user) {
       navigate("/signin");
       return;
     }
-    const targetCropId = cropId || getLocalCrops()[0]?._id;
+    const targetCropId = effectiveCropId || (session.offlineDemo ? getLocalCrops()[0]?._id : "");
+    if (!targetCropId) {
+      pushToast({ type: "error", title: "No crop selected", body: "Choose a crop from Marketplace to place a bid." });
+      return;
+    }
     const priceNum = Number(offer);
     const qtyNum = Number(quantity);
 
@@ -165,7 +296,7 @@ export function Negotiation() {
       if (session.offlineDemo) {
         const bid = localCreateBid({
           cropListing: targetCropId,
-          farmer: farmerId || "demo-farmer-1",
+          farmer: effectiveFarmerId || "demo-farmer-1",
           pricePerQuintal: priceNum,
           quantityQuintal: qtyNum,
           message: `Offer Rs ${priceNum}/q for ${qtyNum} q`,
@@ -176,7 +307,6 @@ export function Negotiation() {
           method: "POST",
           body: JSON.stringify({
             cropListing: targetCropId,
-            farmer: farmerId || undefined,
             pricePerQuintal: priceNum,
             quantityQuintal: qtyNum,
             message: `Offer Rs ${priceNum}/q for ${qtyNum} q`,
@@ -184,37 +314,85 @@ export function Negotiation() {
         });
         setBids((prev) => [bid, ...prev]);
       }
-      getSocket()?.emit("buyer:bid", {
-        farmerId,
-        cropListingId: targetCropId,
-        pricePerQuintal: priceNum,
-        quantityQuintal: qtyNum,
-        roomId: activeRoom,
-        message: `Live bid: Rs ${priceNum}/q`,
-      });
-      pushToast({ type: "success", title: "Bid sent", body: `Rs ${priceNum}/quintal submitted.` });
+      pushToast({ type: "success", title: "Bid sent", body: `Rs ${priceNum}/quintal submitted to farmer.` });
     } catch (err) {
       pushToast({ type: "error", title: "Bid failed", body: err.message });
     }
   };
 
-  const acceptLatestBid = async (bidId) => {
+  const sendCounterOffer = async (bidId) => {
+    if (!bidId) return;
+    const priceNum = Number(offer);
+    const qtyNum = Number(quantity);
+    try {
+      const updated = await apiRequest(`/api/marketplace/bids/${bidId}/counter`, {
+        method: "POST",
+        body: JSON.stringify({
+          pricePerQuintal: priceNum,
+          quantityQuintal: qtyNum,
+          message: `Counter offer: Rs ${priceNum}/q for ${qtyNum} q`,
+        }),
+      });
+      setBids((prev) => prev.map((b) => (b._id === updated._id ? updated : b)));
+      pushToast({ type: "success", title: "Counter offer sent", body: `Updated offer to Rs ${priceNum}/q.` });
+    } catch (err) {
+      pushToast({ type: "error", title: "Counter offer failed", body: err.message });
+    }
+  };
+
+  const acceptBid = async (bidId) => {
     if (!bidId) return;
     try {
       if (session?.offlineDemo) {
         localAcceptBid(bidId);
       } else {
-        await apiRequest(`/api/marketplace/bids/${bidId}/accept`, { method: "POST" });
+        const order = await apiRequest(`/api/marketplace/bids/${bidId}/accept`, { method: "POST" });
+        pushToast({ type: "success", title: "Order created", body: `Order ${order.orderNo} created. Redirecting to Escrow.` });
+        navigate(`/escrow?orderId=${encodeURIComponent(order._id)}`);
+        return;
       }
       pushToast({ type: "success", title: "Order created", body: "Bid accepted and escrow order created." });
-      loadRoomData();
       navigate("/escrow");
     } catch (err) {
       pushToast({ type: "error", title: "Accept failed", body: err.message });
     }
   };
 
+  const isFarmer = session?.user?.role === "farmer";
+  const isBuyer = session?.user?.role === "buyer";
   const pendingBid = bids.find((b) => b.status === "pending");
+  const counteredBid = bids.find((b) => b.status === "countered");
+  const activeBid = pendingBid || counteredBid || bids[0];
+
+  if (!activeRoom) {
+    return (
+      <main className="page">
+        <div className="page-head">
+          <div>
+            <span className="eyebrow">{t.liveNegotiation}</span>
+            <h1>No active negotiation room selected</h1>
+          </div>
+        </div>
+        <div className="activity-panel">
+          <p>
+            {isFarmer
+              ? "When a buyer sends a connection request or bid on your crop, your negotiation rooms appear here."
+              : "Pick a crop in the Marketplace and click 'Negotiate' or 'Send purchase request' to open a live room."}
+          </p>
+          <div className="card-actions">
+            <Link className="primary small" to="/marketplace">
+              Open Marketplace
+            </Link>
+            {session?.user && (
+              <Link className="secondary small" to={`/dashboard/${session.user.role}`}>
+                Back to Dashboard
+              </Link>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="page negotiate-layout">
@@ -222,9 +400,28 @@ export function Negotiation() {
         <div className="chat-head">
           <div>
             <h1>{t.liveNegotiation}</h1>
-            <span>Socket room: {activeRoom}</span>
+            <span>Room: {activeRoom}</span>
           </div>
-          <BadgeCheck />
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {rooms.length > 1 && (
+              <select
+                className="select-input"
+                aria-label="Switch negotiation room"
+                value={activeRoom}
+                onChange={(e) => {
+                  const chosen = rooms.find((r) => r.roomId === e.target.value);
+                  navigate(`/negotiate/${encodeURIComponent(e.target.value)}${chosen?.cropId ? `?cropId=${encodeURIComponent(chosen.cropId)}` : ""}`);
+                }}
+              >
+                {rooms.map((r) => (
+                  <option key={r.roomId} value={r.roomId}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            <BadgeCheck />
+          </div>
         </div>
 
         <div className="messages" onClick={() => setUnread(0)}>
@@ -274,12 +471,12 @@ export function Negotiation() {
       </section>
 
       <aside className="offer-panel">
-        <h2>Counter offer / Bid</h2>
+        <h2>{isFarmer ? "Farmer Offer Controls" : "Buyer Bid Controls"}</h2>
         <div className="offer-value">Rs {offer}/q</div>
         <input
           type="range"
-          min="2000"
-          max="8000"
+          min="1500"
+          max="10000"
           step="10"
           value={offer}
           onChange={(event) => setOffer(Number(event.target.value))}
@@ -294,20 +491,48 @@ export function Negotiation() {
             onChange={(e) => setQuantity(Number(e.target.value))}
           />
         </label>
-        <button type="button" className="primary full" onClick={submitBid}>
-          {t.sendLiveBid}
-        </button>
-        {pendingBid && session?.user?.role === "farmer" && (
-          <button type="button" className="secondary full" onClick={() => acceptLatestBid(pendingBid._id)}>
-            {t.acceptOffer} (Rs {pendingBid.pricePerQuintal}/q)
-          </button>
+
+        {isBuyer && (
+          <>
+            <button type="button" className="primary full" onClick={submitBuyerBid}>
+              {t.sendLiveBid}
+            </button>
+            {counteredBid && !session?.offlineDemo && (
+              <button type="button" className="secondary full" onClick={() => acceptBid(counteredBid._id)}>
+                Accept farmer counter (Rs {counteredBid.pricePerQuintal}/q)
+              </button>
+            )}
+          </>
         )}
+
+        {isFarmer && (
+          <>
+            {pendingBid ? (
+              <button type="button" className="primary full" onClick={() => acceptBid(pendingBid._id)}>
+                {t.acceptOffer} (Rs {pendingBid.pricePerQuintal}/q)
+              </button>
+            ) : (
+              <div className="empty-state">Waiting for buyer to place a bid on this lot.</div>
+            )}
+            {activeBid && !["accepted", "rejected"].includes(activeBid.status) && !session?.offlineDemo && (
+              <button type="button" className="secondary full" onClick={() => sendCounterOffer(activeBid._id)}>
+                Send counter offer (Rs {offer}/q)
+              </button>
+            )}
+          </>
+        )}
+
+        {!isBuyer && !isFarmer && (
+          <div className="empty-state">Sign in as a Buyer or Farmer to place or accept bids.</div>
+        )}
+
         <div className="mini-list">
           <span>Unread: {unread}</span>
           <span>Socket: {socketStatus}</span>
           <span>Bids in room: {bids.length}</span>
         </div>
-        {bids.slice(0, 3).map((b) => (
+
+        {bids.slice(0, 4).map((b) => (
           <div className="socket-event" key={b._id}>
             <b>
               Rs {b.pricePerQuintal}/q ({b.quantityQuintal} q)

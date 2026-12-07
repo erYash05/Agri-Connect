@@ -2,16 +2,23 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { CalendarDays, MapPinned, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { DEFAULT_CROP_IMAGE } from "../lib/api";
 import { usePreferences } from "../context/PreferencesContext";
 
 const MotionArticle = motion.article;
 
 export function CropCard({ crop }) {
+  const { session } = useAuth();
   const { lowData, t } = usePreferences();
   const [imgSrc, setImgSrc] = useState(crop.image || DEFAULT_CROP_IMAGE);
 
-  const roomId = `crop:${crop.id}:farmer:${crop.farmerId || "direct"}`;
+  const isOwnerFarmer = session?.user?.role === "farmer" && String(session.user._id) === String(crop.farmerId);
+  const negotiateTarget = !session?.user
+    ? `/crop/${crop.id}`
+    : isOwnerFarmer
+      ? `/negotiate?cropId=${encodeURIComponent(crop.id)}`
+      : `/negotiate/${encodeURIComponent(`crop:${crop.id}:buyer:${session.user._id}`)}?cropId=${encodeURIComponent(crop.id)}&farmerId=${encodeURIComponent(crop.farmerId || "")}`;
 
   return (
     <MotionArticle className="crop-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
@@ -50,11 +57,8 @@ export function CropCard({ crop }) {
           <Link className="primary small" to={`/crop/${crop.id}`}>
             {t.viewDetails}
           </Link>
-          <Link
-            className="secondary small"
-            to={`/negotiate/${encodeURIComponent(roomId)}?cropId=${encodeURIComponent(crop.id)}&farmerId=${encodeURIComponent(crop.farmerId || "")}`}
-          >
-            {t.negotiate}
+          <Link className="secondary small" to={negotiateTarget}>
+            {isOwnerFarmer ? "View offers" : t.negotiate}
           </Link>
         </div>
       </div>

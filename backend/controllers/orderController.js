@@ -15,7 +15,28 @@ exports.getOrder = asyncHandler(async (req, res) => {
 });
 
 exports.addTrackingEvent = asyncHandler(async (req, res) => {
-  res.json(await orderService.addTrackingEvent(req.params.orderId, req.body, req.user));
+  const order = await orderService.addTrackingEvent(req.params.orderId, req.body, req.user);
+  const io = req.app.get("io");
+  if (io && order) {
+    io.to(`user:${order.farmer}`).emit("order:updated", order);
+    io.to(`user:${order.buyer}`).emit("order:updated", order);
+    if (order.serviceProvider) io.to(`user:${order.serviceProvider}`).emit("order:updated", order);
+    io.to(`user:${order.farmer}`).emit("notification:new", {
+      type: "delivery",
+      title: "Delivery status updated",
+      body: `Order ${order.orderNo} is now ${order.status}.`,
+      data: { order: order._id },
+      createdAt: new Date(),
+    });
+    io.to(`user:${order.buyer}`).emit("notification:new", {
+      type: "delivery",
+      title: "Delivery status updated",
+      body: `Order ${order.orderNo} is now ${order.status}.`,
+      data: { order: order._id },
+      createdAt: new Date(),
+    });
+  }
+  res.json(order);
 });
 
 exports.invoice = asyncHandler(async (req, res) => {

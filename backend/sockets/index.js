@@ -1,6 +1,8 @@
 const jwt = require("jsonwebtoken");
 const env = require("../config/env");
 const Chat = require("../models/Chat");
+const CropListing = require("../models/CropListing");
+const ConnectionRequest = require("../models/ConnectionRequest");
 const Notification = require("../models/Notification");
 
 function registerSockets(io) {
@@ -43,15 +45,38 @@ function registerSockets(io) {
         if (!roomId || typeof roomId !== "string") return;
         if (socket.user.role === "admin" || roomId.includes(userId) || roomId.startsWith("demo-")) {
           socket.join(roomId);
+          socket.emit("room:joined", { roomId });
           return;
         }
-        const chat = await Chat.findOne({ roomId }).select("participants").lean();
-        if (chat?.participants?.some((p) => String(p) === userId)) {
+        const match = roomId.match(/^crop:([^:]+):buyer:([^:]+)$/);
+        if (match) {
+          const [, cropId, buyerId] = match;
+          if (buyerId === userId) {
+            socket.join(roomId);
+            socket.emit("room:joined", { roomId });
+            return;
+          }
+          const crop = await CropListing.findById(cropId).select("farmer").lean();
+          if (crop && String(crop.farmer) === userId) {
+            socket.join(roomId);
+            socket.emit("room:joined", { roomId });
+            return;
+          }
+        }
+        const [chat, conn] = await Promise.all([
+          Chat.findOne({ roomId }).select("participants").lean(),
+          ConnectionRequest.findOne({ roomId }).select("farmer buyer").lean(),
+        ]);
+        const isChatParticipant = chat?.participants?.some((p) => String(p) === userId);
+        const isConnParticipant = conn && (String(conn.farmer) === userId || String(conn.buyer) === userId);
+        if (isChatParticipant || isConnParticipant) {
           socket.join(roomId);
+          socket.emit("room:joined", { roomId });
         }
       } catch {
         if (roomId && typeof roomId === "string" && (roomId.includes(userId) || socket.user.isDemo)) {
           socket.join(roomId);
+          socket.emit("room:joined", { roomId });
         }
       }
     });
